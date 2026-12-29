@@ -1,5 +1,5 @@
 use sg_engine::xosc::{
-    Axle, Axles, BoundingBox, CatalogReference, Center, Controller, ControllerEntry,
+    Axle, Axles, BoundingBox, Catalog, CatalogReference, Center, Controller, ControllerEntry,
     ControllerType, Dimensions, DynamicsConstraints, Entities, Entity, EntityMembers, EntityObject,
     EntityRef, ExternalObjectReference, HitchCoupler, MiscObject, MiscObjectCategory, NumericValue,
     ObjectType, OpenScenarioVersion, Parameter, ParameterType, Pedestrian, PedestrianCategory,
@@ -557,5 +557,46 @@ fn entities_serialize_scenario_objects_before_entity_selections() {
     assert_eq!(
         Entities::parse_xml(rendered.xml()).expect("entities must parse"),
         entities
+    );
+}
+
+#[test]
+fn catalog_locations_preserve_insertion_order_and_parse_in_approved_order() {
+    let mut catalog = Catalog::new();
+    catalog
+        .add_catalog("RouteCatalog", "Routes")
+        .expect("RouteCatalog is valid");
+    catalog
+        .add_catalog("VehicleCatalog", "Vehicles")
+        .expect("VehicleCatalog is valid");
+    let xml = catalog.to_xml().expect("catalog must serialize");
+    assert_eq!(
+        xml,
+        concat!(
+            "<CatalogLocations><RouteCatalog><Directory path=\"Routes\"/></RouteCatalog>",
+            "<VehicleCatalog><Directory path=\"Vehicles\"/></VehicleCatalog>",
+            "</CatalogLocations>"
+        )
+    );
+
+    let parsed = Catalog::parse_xml(&xml).expect("catalog must parse");
+    assert_eq!(
+        parsed.catalogs(),
+        &[
+            ("VehicleCatalog".to_owned(), "Vehicles".to_owned()),
+            ("RouteCatalog".to_owned(), "Routes".to_owned()),
+        ]
+    );
+
+    let error = Catalog::new()
+        .add_catalog("UnknownCatalog", "x")
+        .expect_err("unknown catalog must fail");
+    assert_eq!(
+        error.message(),
+        concat!(
+            "Not a correct catalog, approved catalogs are: VehicleCatalog, ",
+            "ControllerCatalog, PedestrianCatalog, MiscObjectCatalog, EnvironmentCatalog, ",
+            "ManeuverCatalog, TrajectoryCatalog, RouteCatalog."
+        )
     );
 }

@@ -118,3 +118,46 @@ unblocks Vehicle, Pedestrian, and MiscObject without mixing their full models.
 
 The next wave should build the Scenario container around these foundations:
 Catalog/RoadNetwork first, then Storyboard/Action/Trigger/Position classes.
+
+## Checkpoint 6: catalog, traffic and complete Position graph
+
+- State: done by `/root` on 2026-12-29
+- Scope:
+  - implement Catalog, Orientation, TransitionDynamics, TimeReference,
+    TrafficSignalController, Phase, TrafficSignalState and TrafficDefinition;
+  - implement every OpenSCENARIO Position variant, including route and
+    trajectory references;
+  - implement Polyline, Clothoid, Nurbs, ClothoidSpline, Route, Trajectory,
+    Polygon and RoadRange;
+  - preserve version gates, numeric formatting, structured exceptions,
+    parameter warnings and XML ordering;
+  - expose the complete slice through PyO3 and expose catalog/traffic
+    fragments through the C ABI document boundary.
+- Verification:
+  - `cargo test --workspace`: 61 tests passed;
+  - Clippy with warnings denied, rustfmt and C/C++ header checks passed;
+  - Python smoke passed for every new model, error path and version switch;
+  - differential checks against the original Python package passed for all
+    Position, Route, Trajectory and shape XML cases.
+- Corrected compatibility defects:
+  - Clothoid parsing reads `curvatureDot` correctly for OpenSCENARIO 1.0;
+  - TrajectoryPosition parsing retains `t`;
+  - Route parsing retains parameter declarations.
+
+## Next wave claims
+
+- `xosc-actions`: XOSC action model, analysis, version rules and XML
+  serialization. Owned paths: `rust/crates/sg-engine/src/xosc/actions/`,
+  `rust/bindings/sg-python/src/xosc_actions.rs`,
+  `rust/crates/sg-engine/tests/actions.rs`.
+- `xosc-triggers-storyboard`: trigger conditions, storyboard containers and
+  scenario orchestration. Owned paths:
+  `rust/crates/sg-engine/src/xosc/triggers/`,
+  `rust/crates/sg-engine/src/xosc/storyboard/`,
+  `rust/crates/sg-engine/src/xosc/scenario/`,
+  `rust/bindings/sg-python/src/xosc_storyboard.rs`.
+- `xodr-core`: OpenDRIVE geometry, roads, lanes, links, elevation, signals,
+  junctions, utility helpers and generators. Owned paths:
+  `rust/crates/sg-engine/src/xodr/`,
+  `rust/bindings/sg-python/src/xodr.rs`,
+  `rust/crates/sg-engine/tests/xodr.rs`.

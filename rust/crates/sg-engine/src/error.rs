@@ -22,6 +22,7 @@ pub enum ErrorDetail {
     InvalidEnum { enum_name: String, value: String },
     MissingField { field: String, parent: String },
     InvalidFloat { value: String },
+    NamedException { class_name: String },
 }
 
 /// Engine error with a structured code and actionable message.
@@ -100,6 +101,14 @@ impl Error {
 
     pub(crate) fn validation(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Validation, message)
+    }
+
+    pub(crate) fn named_exception(class_name: &str, message: impl Into<String>) -> Self {
+        let mut error = Self::new(ErrorCode::Validation, message);
+        error.detail = Some(ErrorDetail::NamedException {
+            class_name: class_name.to_owned(),
+        });
+        error
     }
 
     pub fn code(&self) -> ErrorCode {

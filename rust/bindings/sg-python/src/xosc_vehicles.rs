@@ -2,9 +2,9 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use sg_engine::xosc::{
-    Axles, CatalogReference, Controller, ControllerEntry, ControllerType, DynamicsConstraints,
-    Entities, EntityObject, EntityRef, ExternalObjectReference, HitchCoupler, NumericValue,
-    ParameterAssignment, ScenarioObject, Vehicle, VehicleCategory, VehicleTrailer,
+    Axles, Catalog, CatalogReference, Controller, ControllerEntry, ControllerType,
+    DynamicsConstraints, Entities, EntityObject, EntityRef, ExternalObjectReference, HitchCoupler,
+    NumericValue, ParameterAssignment, ScenarioObject, Vehicle, VehicleCategory, VehicleTrailer,
 };
 
 use crate::state;
@@ -534,6 +534,62 @@ impl PyExternalObjectReference {
     }
 }
 
+#[pyclass(name = "Catalog", module = "sg_python.xosc")]
+pub(crate) struct PyCatalog {
+    inner: Catalog,
+}
+
+#[pymethods]
+impl PyCatalog {
+    #[new]
+    fn new() -> Self {
+        Self {
+            inner: Catalog::new(),
+        }
+    }
+
+    fn add_catalog<'py>(
+        slf: &Bound<'py, Self>,
+        catalogname: String,
+        path: String,
+    ) -> PyResult<Bound<'py, Self>> {
+        slf.borrow_mut()
+            .inner
+            .add_catalog(catalogname, path)
+            .map_err(map_engine_error)?;
+        Ok(slf.clone())
+    }
+
+    #[staticmethod]
+    fn parse(element: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let xml = element_to_xml(element)?;
+        Catalog::parse_xml(&xml)
+            .map(|inner| Self { inner })
+            .map_err(map_engine_error)
+    }
+
+    fn get_element<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let xml = self.inner.to_xml().map_err(map_engine_error)?;
+        xml_to_element(py, &xml)
+    }
+
+    fn __eq__(&self, other: &Bound<'_, PyAny>) -> bool {
+        other
+            .extract::<PyRef<'_, Self>>()
+            .map(|other| self.inner == other.inner)
+            .unwrap_or(false)
+    }
+
+    #[getter]
+    fn catalogs<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let result = PyDict::new(py);
+        for (name, path) in self.inner.catalogs() {
+            result.set_item(name, path)?;
+        }
+        Ok(result)
+    }
+}
+
 #[pyclass(name = "Vehicle", module = "sg_python.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyVehicle {
@@ -970,7 +1026,7 @@ fn optional_numeric(value: Option<&Bound<'_, PyAny>>) -> PyResult<Option<Numeric
     value.map(numeric_from_any).transpose()
 }
 
-fn vehicle_category_from_any(value: &Bound<'_, PyAny>) -> PyResult<VehicleCategory> {
+pub(crate) fn vehicle_category_from_any(value: &Bound<'_, PyAny>) -> PyResult<VehicleCategory> {
     if let Ok(value) = value.extract::<PyRef<'_, PyVehicleCategory>>() {
         return Ok(value.inner.clone());
     }

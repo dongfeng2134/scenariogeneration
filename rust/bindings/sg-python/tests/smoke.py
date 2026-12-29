@@ -793,4 +793,244 @@ assert len(entities.scenario_objects) == 1
 assert len(entities.entities) == 2
 assert xosc.Entities.parse(entities_element) == entities
 
+xosc.VersionBase().setVersion(minor=4)
+orientation = xosc.Orientation(
+    0.1,
+    0.2,
+    0.3,
+    xosc.ReferenceContext.absolute,
+)
+assert ET.tostring(orientation.get_element(), encoding="unicode") == (
+    '<Orientation h="0.1" p="0.2" r="0.3" type="absolute" />'
+)
+assert orientation.is_filled()
+assert xosc.Orientation.parse(orientation.get_element()) == orientation
+
+transition = xosc.TransitionDynamics(
+    xosc.DynamicsShapes.linear,
+    xosc.DynamicsDimension.time,
+    1.5,
+    xosc.FollowingMode.follow,
+)
+assert ET.tostring(transition.get_element(), encoding="unicode") == (
+    '<TransitionDynamics dynamicsShape="linear" value="1.5" '
+    'dynamicsDimension="time" followingMode="follow" />'
+)
+assert transition.get_attributes() == {
+    "dynamicsShape": "linear",
+    "value": "1.5",
+    "dynamicsDimension": "time",
+    "followingMode": "follow",
+}
+
+empty_time_reference = xosc.TimeReference()
+assert ET.tostring(
+    empty_time_reference.get_element(), encoding="unicode"
+) == "<TimeReference><None /></TimeReference>"
+time_reference = xosc.TimeReference(
+    xosc.ReferenceContext.absolute, 1, 2
+)
+assert ET.tostring(time_reference.get_element(), encoding="unicode") == (
+    '<TimeReference><Timing domainAbsoluteRelative="absolute" '
+    'scale="1.0" offset="2.0" /></TimeReference>'
+)
+
+xosc.VersionBase().setVersion(minor=2)
+phase = xosc.Phase(
+    "phase", 5, traffic_group_state="green"
+).add_signal_state("signal", "red")
+assert ET.tostring(phase.get_element(), encoding="unicode") == (
+    '<Phase name="phase" duration="5.0">'
+    '<TrafficSignalState trafficSignalId="signal" state="red" />'
+    '<TrafficeSignalGroupState state="green" />'
+    "</Phase>"
+)
+xosc.VersionBase().setVersion(minor=1)
+try:
+    phase.get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "TrafficSignalGroupStage was added in OSC 1.2."
+else:
+    raise AssertionError("traffic group state passed in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=2)
+controller = xosc.TrafficSignalController(
+    "lights", delay=1, reference="ref"
+).add_phase(xosc.Phase("p", 2))
+assert ET.tostring(controller.get_element(), encoding="unicode") == (
+    '<TrafficSignalController name="lights" delay="1" reference="ref">'
+    '<Phase name="p" duration="2.0" /></TrafficSignalController>'
+)
+
+traffic_definition = xosc.TrafficDefinition("traffic")
+traffic_definition.add_controller(xosc.Controller("ctrl"), 0.5)
+traffic_definition.add_vehicle(xosc.VehicleCategory.car, 0.9)
+assert (
+    traffic_definition.add_vehicle_role(xosc.Role.police, 1) is None
+)
+traffic_xml = ET.tostring(
+    traffic_definition.get_element(), encoding="unicode"
+)
+assert traffic_xml.startswith(
+    '<TrafficDefinition name="traffic">'
+    '<VehicleCategoryDistribution>'
+    '<VehicleCategoryDistributionEntry category="car" weight="0.9" />'
+)
+assert '<VehicleRoleDistribution>' in traffic_xml
+
+xosc.VersionBase().setVersion(minor=4)
+world = xosc.WorldPosition()
+assert ET.tostring(world.get_element(), encoding="unicode") == (
+    '<Position><WorldPosition x="0.0" y="0.0" /></Position>'
+)
+assert xosc.WorldPosition.parse(world.get_element()) == world
+
+world_a = xosc.WorldPosition(0, 0)
+world_b = xosc.WorldPosition(10, 0)
+relative_lane = xosc.RelativeLanePosition(ds=1, lane_id=1, entity="Ego")
+assert xosc.RelativeLanePosition.parse(relative_lane.get_element()) == relative_lane
+try:
+    xosc.RelativeLanePosition(1, "Ego", 0)
+except xosc.NotEnoughInputArguments as error:
+    assert str(error) == "Either ds or dsLane is needed as input."
+else:
+    raise AssertionError("RelativeLanePosition accepted neither ds nor dsLane")
+try:
+    xosc.RelativeLanePosition(1, "Ego", 0, 0, 0)
+except xosc.ToManyOptionalArguments as error:
+    assert str(error) == "Not both of ds and dsLane can be used."
+else:
+    raise AssertionError("RelativeLanePosition accepted both ds and dsLane")
+
+geo = xosc.GeoPosition(52.1, 13.4, 100.0, vertical_road_selection=2)
+xosc.VersionBase().setVersion(minor=1)
+assert ET.tostring(geo.get_element(), encoding="unicode") == (
+    '<Position><GeoPosition longitude="13.4" latitude="52.1" height="100.0">'
+    "<Orientation /></GeoPosition></Position>"
+)
+xosc.VersionBase().setVersion(minor=3)
+assert ET.tostring(geo.get_element(), encoding="unicode") == (
+    '<Position><GeoPosition longitudeDeg="13.4" latitudeDeg="52.1" '
+    'altitude="100.0" verticalRoadSelection="2">'
+    "<Orientation /></GeoPosition></Position>"
+)
+xosc.VersionBase().setVersion(minor=0)
+try:
+    geo.get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "GeoPosition was introduced in OpenSCENARIO V1.1"
+else:
+    raise AssertionError("GeoPosition was accepted in OpenSCENARIO 1.0")
+
+xosc.VersionBase().setVersion(minor=3)
+layer = xosc.LanePosition(1, 0, 1, 2, layer=xosc.LaneLayerType.temporary)
+try:
+    layer.get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "Lane layers require OpenSCENARIO 1.4"
+else:
+    raise AssertionError("Lane layers were accepted in OpenSCENARIO 1.3")
+xosc.VersionBase().setVersion(minor=4)
+assert 'layer="temporary"' in ET.tostring(
+    layer.get_element(), encoding="unicode"
+)
+
+positions = [world_a, world_b]
+polyline = xosc.Polyline([0, 2], positions)
+assert xosc.Polyline.parse(polyline.get_element()) == polyline
+motion = xosc.Motion(speed_longitudinal=0)
+with_motions = xosc.Polyline([0, 2], positions, motions=[motion, None])
+xosc.VersionBase().setVersion(minor=3)
+try:
+    with_motions.get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "Motion requires OpenSCENARIO 1.4"
+else:
+    raise AssertionError("Motion was accepted in OpenSCENARIO 1.3")
+xosc.VersionBase().setVersion(minor=4)
+assert xosc.Polyline.parse(with_motions.get_element()) == with_motions
+
+clothoid = xosc.Clothoid(1, 0.1, 10, xosc.WorldPosition(), 0, 1)
+assert xosc.Clothoid.parse(clothoid.get_element()) == clothoid
+control_points = [
+    xosc.ControlPoint(xosc.WorldPosition(), 1, 0.1),
+    xosc.ControlPoint(xosc.WorldPosition(), 2, 0.2),
+    xosc.ControlPoint(xosc.WorldPosition(), 3, 0.3),
+]
+nurbs = xosc.Nurbs(2)
+for point in control_points:
+    nurbs.add_control_point(point)
+nurbs.add_knots([5, 4, 3, 2, 1])
+assert xosc.Nurbs.parse(nurbs.get_element()) == nurbs
+
+route = xosc.Route("route")
+route.add_waypoint(xosc.WorldPosition(), xosc.RouteStrategy.shortest)
+route.add_waypoint(
+    xosc.WorldPosition(10), xosc.RouteStrategy.shortest
+)
+route.add_parameter(
+    xosc.Parameter("legacy", xosc.ParameterType.integer, "1")
+)
+xosc.VersionBase().setVersion(minor=2)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    route_element = route.get_element()
+assert route_element.tag == "Route"
+assert [str(item.message) for item in caught] == [
+    "ParameterType.integer is not part of OpenSCENARIO V1.2, "
+    "was deprecated in V1.1 and replaced with: int"
+]
+xosc.VersionBase().setVersion(minor=4)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    route_element = route.get_element()
+assert xosc.Route.parse(route_element) == route
+
+trajectory = xosc.Trajectory("trajectory", False)
+trajectory.add_shape(polyline)
+assert xosc.Trajectory.parse(trajectory.get_element()) == trajectory
+assert ET.tostring(
+    xosc.TrajectoryPosition(trajectory, 0).get_element(),
+    encoding="unicode",
+).startswith("<Position><TrajectoryPosition")
+assert ET.tostring(
+    xosc.RoutePositionInRoadCoordinates(route, 1, 3).get_element(),
+    encoding="unicode",
+).startswith("<Position><RoutePosition>")
+assert ET.tostring(
+    xosc.RoutePositionInLaneCoordinates(route, 1, -1, 2).get_element(),
+    encoding="unicode",
+).startswith("<Position><RoutePosition>")
+
+polygon = xosc.Polygon(
+    [xosc.WorldPosition(), xosc.WorldPosition(1), xosc.WorldPosition(2)]
+)
+assert xosc.Polygon.parse(polygon.get_element()) == polygon
+try:
+    xosc.Polygon(
+        [xosc.WorldPosition(), xosc.WorldPosition(), xosc.RoadPosition(1, 2, 3)]
+    )
+except TypeError as error:
+    assert str(error) == "All positions in Polygon must be of the same type"
+else:
+    raise AssertionError("Polygon accepted mixed position types")
+
+xosc.VersionBase().setVersion(minor=3)
+road_range = xosc.RoadRange("10").add_cursor("0").add_cursor("1")
+assert xosc.RoadRange.parse(road_range.get_element()) == road_range
+spline = xosc.ClothoidSpline(
+    [
+        xosc.ClothoidSplineSegment(
+            0,
+            0.01,
+            50,
+            0,
+            0,
+            [xosc.WorldPosition()],
+        )
+    ],
+    time_end=5,
+)
+assert xosc.ClothoidSpline.parse(spline.get_element()) == spline
+
 print("sg_python XOSC smoke tests passed")

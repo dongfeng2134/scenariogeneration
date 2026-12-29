@@ -5,7 +5,7 @@
 //! domain logic in `sg-engine`.
 
 use pyo3::create_exception;
-use pyo3::exceptions::{PyException, PyKeyError, PyValueError};
+use pyo3::exceptions::{PyException, PyKeyError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyModule};
 use sg_engine::xosc::{FileHeader, License, OpenScenarioVersion, Properties};
@@ -13,7 +13,10 @@ use sg_engine::{CompatibilityProfile, Error, ErrorCode, ErrorDetail};
 
 mod state;
 mod xosc_entities;
+mod xosc_motion;
 mod xosc_parameters;
+mod xosc_positions;
+mod xosc_traffic;
 mod xosc_variables;
 mod xosc_vehicles;
 
@@ -30,6 +33,12 @@ create_exception!(
     PyException,
     "Required XML structure is missing."
 );
+
+create_exception!(sg_python, NotEnoughInputArguments, PyException);
+create_exception!(sg_python, ToManyOptionalArguments, PyException);
+create_exception!(sg_python, NotAValidElement, PyException);
+create_exception!(sg_python, NoActionsDefinedError, PyException);
+create_exception!(sg_python, NoCatalogFoundError, PyException);
 
 #[pyclass(name = "License", module = "sg_python.xosc")]
 struct PyLicense {
@@ -322,7 +331,20 @@ pub(crate) fn map_engine_error(error: Error) -> PyErr {
             )),
             _ => PyValueError::new_err(message),
         },
-        ErrorCode::Xml | ErrorCode::Validation => PyValueError::new_err(message),
+        ErrorCode::Validation => match error.detail() {
+            Some(ErrorDetail::NamedException { class_name }) => match class_name.as_str() {
+                "NotEnoughInputArguments" => NotEnoughInputArguments::new_err(message),
+                "ToManyOptionalArguments" => ToManyOptionalArguments::new_err(message),
+                "NotAValidElement" => NotAValidElement::new_err(message),
+                "NoActionsDefinedError" => NoActionsDefinedError::new_err(message),
+                "NoCatalogFoundError" => NoCatalogFoundError::new_err(message),
+                "TypeError" => PyTypeError::new_err(message),
+                "KeyError" => PyKeyError::new_err(message),
+                _ => PyValueError::new_err(message),
+            },
+            _ => PyValueError::new_err(message),
+        },
+        ErrorCode::Xml => PyValueError::new_err(message),
         ErrorCode::XmlStructure => XMLStructureError::new_err(message),
     }
 }
@@ -349,6 +371,18 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<xosc_entities::PyCenter>()?;
     module.add_class::<xosc_entities::PyDimensions>()?;
     module.add_class::<xosc_entities::PyBoundingBox>()?;
+    module.add_class::<xosc_motion::PyDynamicsDimension>()?;
+    module.add_class::<xosc_motion::PyDynamicsShapes>()?;
+    module.add_class::<xosc_motion::PyFollowingMode>()?;
+    module.add_class::<xosc_motion::PyReferenceContext>()?;
+    module.add_class::<xosc_motion::PyOrientation>()?;
+    module.add_class::<xosc_motion::PyTransitionDynamics>()?;
+    module.add_class::<xosc_traffic::PyTimeReference>()?;
+    module.add_class::<xosc_traffic::PyTrafficSignalState>()?;
+    module.add_class::<xosc_traffic::PyPhase>()?;
+    module.add_class::<xosc_traffic::PyTrafficSignalController>()?;
+    module.add_class::<xosc_traffic::PyTrafficDefinition>()?;
+    xosc_positions::register(module)?;
     module.add_class::<xosc_entities::PyRole>()?;
     module.add_class::<xosc_entities::PyPedestrianCategory>()?;
     module.add_class::<xosc_entities::PyMiscObjectCategory>()?;
@@ -365,6 +399,7 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<xosc_vehicles::PyVehicle>()?;
     module.add_class::<xosc_vehicles::PyScenarioObject>()?;
     module.add_class::<xosc_vehicles::PyEntities>()?;
+    module.add_class::<xosc_vehicles::PyCatalog>()?;
     module.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),
@@ -372,6 +407,26 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add(
         "XMLStructureError",
         module.py().get_type::<XMLStructureError>(),
+    )?;
+    module.add(
+        "NotEnoughInputArguments",
+        module.py().get_type::<NotEnoughInputArguments>(),
+    )?;
+    module.add(
+        "ToManyOptionalArguments",
+        module.py().get_type::<ToManyOptionalArguments>(),
+    )?;
+    module.add(
+        "NotAValidElement",
+        module.py().get_type::<NotAValidElement>(),
+    )?;
+    module.add(
+        "NoActionsDefinedError",
+        module.py().get_type::<NoActionsDefinedError>(),
+    )?;
+    module.add(
+        "NoCatalogFoundError",
+        module.py().get_type::<NoCatalogFoundError>(),
     )?;
 
     let xosc = PyModule::new(module.py(), "sg_python.xosc")?;
@@ -395,6 +450,18 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     xosc.add_class::<xosc_entities::PyCenter>()?;
     xosc.add_class::<xosc_entities::PyDimensions>()?;
     xosc.add_class::<xosc_entities::PyBoundingBox>()?;
+    xosc.add_class::<xosc_motion::PyDynamicsDimension>()?;
+    xosc.add_class::<xosc_motion::PyDynamicsShapes>()?;
+    xosc.add_class::<xosc_motion::PyFollowingMode>()?;
+    xosc.add_class::<xosc_motion::PyReferenceContext>()?;
+    xosc.add_class::<xosc_motion::PyOrientation>()?;
+    xosc.add_class::<xosc_motion::PyTransitionDynamics>()?;
+    xosc.add_class::<xosc_traffic::PyTimeReference>()?;
+    xosc.add_class::<xosc_traffic::PyTrafficSignalState>()?;
+    xosc.add_class::<xosc_traffic::PyPhase>()?;
+    xosc.add_class::<xosc_traffic::PyTrafficSignalController>()?;
+    xosc.add_class::<xosc_traffic::PyTrafficDefinition>()?;
+    xosc_positions::register(&xosc)?;
     xosc.add_class::<xosc_entities::PyRole>()?;
     xosc.add_class::<xosc_entities::PyPedestrianCategory>()?;
     xosc.add_class::<xosc_entities::PyMiscObjectCategory>()?;
@@ -411,6 +478,7 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     xosc.add_class::<xosc_vehicles::PyVehicle>()?;
     xosc.add_class::<xosc_vehicles::PyScenarioObject>()?;
     xosc.add_class::<xosc_vehicles::PyEntities>()?;
+    xosc.add_class::<xosc_vehicles::PyCatalog>()?;
     xosc.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),
@@ -418,6 +486,26 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     xosc.add(
         "XMLStructureError",
         module.py().get_type::<XMLStructureError>(),
+    )?;
+    xosc.add(
+        "NotEnoughInputArguments",
+        module.py().get_type::<NotEnoughInputArguments>(),
+    )?;
+    xosc.add(
+        "ToManyOptionalArguments",
+        module.py().get_type::<ToManyOptionalArguments>(),
+    )?;
+    xosc.add(
+        "NotAValidElement",
+        module.py().get_type::<NotAValidElement>(),
+    )?;
+    xosc.add(
+        "NoActionsDefinedError",
+        module.py().get_type::<NoActionsDefinedError>(),
+    )?;
+    xosc.add(
+        "NoCatalogFoundError",
+        module.py().get_type::<NoCatalogFoundError>(),
     )?;
     module.add_submodule(&xosc)?;
     Ok(())

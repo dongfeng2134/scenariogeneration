@@ -164,11 +164,15 @@ pub unsafe extern "C" fn sg_document_set_version(
             | XoscFragment::VariableDeclarations(_)
             | XoscFragment::Axles(_)
             | XoscFragment::BoundingBox(_)
+            | XoscFragment::Catalog(_)
             | XoscFragment::Entity(_)
             | XoscFragment::Pedestrian(_)
             | XoscFragment::MiscObject(_)
             | XoscFragment::Vehicle(_)
-            | XoscFragment::Entities(_) => {
+            | XoscFragment::Entities(_)
+            | XoscFragment::TimeReference(_)
+            | XoscFragment::TrafficDefinition(_)
+            | XoscFragment::TrafficSignalController(_) => {
                 document.version = version;
             }
         }
@@ -232,11 +236,15 @@ pub unsafe extern "C" fn sg_document_add_parameter_declaration(
             | XoscFragment::VariableDeclarations(_)
             | XoscFragment::Axles(_)
             | XoscFragment::BoundingBox(_)
+            | XoscFragment::Catalog(_)
             | XoscFragment::Entity(_)
             | XoscFragment::Pedestrian(_)
             | XoscFragment::MiscObject(_)
             | XoscFragment::Vehicle(_)
-            | XoscFragment::Entities(_) => {
+            | XoscFragment::Entities(_)
+            | XoscFragment::TimeReference(_)
+            | XoscFragment::TrafficDefinition(_)
+            | XoscFragment::TrafficSignalController(_) => {
                 return invalid_argument("document is not a ParameterDeclarations document");
             }
         };
@@ -329,11 +337,15 @@ pub unsafe extern "C" fn sg_document_add_variable_declaration(
             | XoscFragment::ParameterDeclarations(_)
             | XoscFragment::Axles(_)
             | XoscFragment::BoundingBox(_)
+            | XoscFragment::Catalog(_)
             | XoscFragment::Entity(_)
             | XoscFragment::Pedestrian(_)
             | XoscFragment::MiscObject(_)
             | XoscFragment::Vehicle(_)
-            | XoscFragment::Entities(_) => {
+            | XoscFragment::Entities(_)
+            | XoscFragment::TimeReference(_)
+            | XoscFragment::TrafficDefinition(_)
+            | XoscFragment::TrafficSignalController(_) => {
                 return invalid_argument("document is not a VariableDeclarations document");
             }
         };
@@ -603,6 +615,10 @@ pub unsafe extern "C" fn sg_document_serialize_xml(
                 Ok(xml) => (xml, Vec::new()),
                 Err(error) => return status_from_engine_error(&error),
             },
+            XoscFragment::Catalog(catalog) => match catalog.to_xml() {
+                Ok(xml) => (xml, Vec::new()),
+                Err(error) => return status_from_engine_error(&error),
+            },
             XoscFragment::Entity(entity) => match entity.to_xml(document.version) {
                 Ok(rendered) => {
                     let (xml, warnings) = rendered.into_parts();
@@ -668,6 +684,31 @@ pub unsafe extern "C" fn sg_document_serialize_xml(
                 }
                 Err(error) => return status_from_engine_error(&error),
             },
+            XoscFragment::TimeReference(reference) => match reference.to_xml(document.version) {
+                Ok(xml) => (xml, Vec::new()),
+                Err(error) => return status_from_engine_error(&error),
+            },
+            XoscFragment::TrafficDefinition(definition) => {
+                match definition.to_xml(document.version) {
+                    Ok(rendered) => {
+                        let (xml, warnings) = rendered.into_parts();
+                        (
+                            xml,
+                            warnings
+                                .iter()
+                                .map(|warning| warning.message().as_bytes().to_vec())
+                                .collect(),
+                        )
+                    }
+                    Err(error) => return status_from_engine_error(&error),
+                }
+            }
+            XoscFragment::TrafficSignalController(controller) => {
+                match controller.to_xml(document.version) {
+                    Ok(xml) => (xml, Vec::new()),
+                    Err(error) => return status_from_engine_error(&error),
+                }
+            }
         };
         *document.warnings.borrow_mut() = warnings;
         let buffer = into_sg_bytes(xml.into_bytes());
@@ -835,11 +876,15 @@ unsafe fn parse_document_with_profile(
                     | XoscFragment::VariableDeclarations(_)
                     | XoscFragment::Axles(_)
                     | XoscFragment::BoundingBox(_)
+                    | XoscFragment::Catalog(_)
                     | XoscFragment::Entity(_)
                     | XoscFragment::Pedestrian(_)
                     | XoscFragment::MiscObject(_)
                     | XoscFragment::Vehicle(_)
-                    | XoscFragment::Entities(_) => OpenScenarioVersion::latest(),
+                    | XoscFragment::Entities(_)
+                    | XoscFragment::TimeReference(_)
+                    | XoscFragment::TrafficDefinition(_)
+                    | XoscFragment::TrafficSignalController(_) => OpenScenarioVersion::latest(),
                 };
                 let document = Box::into_raw(Box::new(SgDocument {
                     inner: fragment,

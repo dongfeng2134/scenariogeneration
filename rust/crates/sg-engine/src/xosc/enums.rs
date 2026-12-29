@@ -727,3 +727,152 @@ impl fmt::Display for ControllerType {
         formatter.write_str(self.raw_name())
     }
 }
+
+macro_rules! simple_versioned_enum {
+    ($type_name:ident, $wire_type:literal, [$(($ctor:ident, $wire:literal)),+ $(,)?]) => {
+        #[derive(Debug, Clone)]
+        pub struct $type_name(VersionedEnum);
+
+        impl $type_name {
+            $(
+                pub fn $ctor() -> Self {
+                    Self(VersionedEnum::defined(
+                        $wire_type,
+                        $wire,
+                        0,
+                        4,
+                        None,
+                    ))
+                }
+            )+
+
+            pub fn parse(value: &str) -> Result<Self, Error> {
+                VersionedEnum::parsed(
+                    $wire_type,
+                    value,
+                    &[$($wire),+],
+                )
+                .map(Self)
+            }
+
+            pub fn wire_name(
+                &self,
+                version: OpenScenarioVersion,
+            ) -> Result<(&str, Vec<Warning>), Error> {
+                self.0.wire_name(version)
+            }
+
+            pub fn raw_name(&self) -> &str {
+                self.0.raw_name()
+            }
+        }
+
+        impl PartialEq for $type_name {
+            fn eq(&self, other: &Self) -> bool {
+                self.0 == other.0
+            }
+        }
+
+        impl Eq for $type_name {}
+
+        impl fmt::Display for $type_name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(self.raw_name())
+            }
+        }
+    };
+}
+
+simple_versioned_enum!(
+    DynamicsDimension,
+    "DynamicsDimension",
+    [(rate, "rate"), (time, "time"), (distance, "distance")]
+);
+
+simple_versioned_enum!(
+    DynamicsShapes,
+    "DynamicsShapes",
+    [
+        (linear, "linear"),
+        (cubic, "cubic"),
+        (sinusoidal, "sinusoidal"),
+        (step, "step"),
+    ]
+);
+
+simple_versioned_enum!(
+    FollowingMode,
+    "FollowingMode",
+    [(position, "position"), (follow, "follow")]
+);
+
+simple_versioned_enum!(
+    ReferenceContext,
+    "ReferenceContext",
+    [(relative, "relative"), (absolute, "absolute")]
+);
+
+simple_versioned_enum!(
+    RouteStrategy,
+    "RouteStrategy",
+    [
+        (fastest, "fastest"),
+        (shortest, "shortest"),
+        (least_intersections, "leastIntersections"),
+        (random, "random"),
+    ]
+);
+
+const LANE_LAYER_TYPE_NAMES: &[&str] = &["permanent", "temporary"];
+
+/// Lane layer type introduced in OpenSCENARIO 1.4.
+#[derive(Debug, Clone)]
+pub struct LaneLayerType(VersionedEnum);
+
+impl LaneLayerType {
+    pub fn permanent() -> Self {
+        Self(VersionedEnum::defined(
+            "LaneLayerType",
+            "permanent",
+            4,
+            4,
+            None,
+        ))
+    }
+
+    pub fn temporary() -> Self {
+        Self(VersionedEnum::defined(
+            "LaneLayerType",
+            "temporary",
+            4,
+            4,
+            None,
+        ))
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        VersionedEnum::parsed("LaneLayerType", value, LANE_LAYER_TYPE_NAMES).map(Self)
+    }
+
+    pub fn wire_name(&self, version: OpenScenarioVersion) -> Result<(&str, Vec<Warning>), Error> {
+        self.0.wire_name(version)
+    }
+
+    pub fn raw_name(&self) -> &str {
+        self.0.raw_name()
+    }
+}
+
+impl PartialEq for LaneLayerType {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for LaneLayerType {}
+
+impl fmt::Display for LaneLayerType {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.raw_name())
+    }
+}

@@ -1,6 +1,6 @@
 # Handoff
 
-Checkpoints 1–5 are complete. Python, Rust, and C/C++ remain independent front
+Checkpoints 1–6 are complete. Python, Rust, and C/C++ remain independent front
 doors over one Rust engine.
 
 ## Implemented
@@ -15,6 +15,10 @@ doors over one Rust engine.
   - DynamicsConstraints, HitchCoupler;
   - CatalogReference, ParameterAssignment, Controller, ControllerType;
   - ExternalObjectReference, ScenarioObject, Entities;
+- catalog, timing, traffic and motion primitives:
+  - Catalog, Orientation, TransitionDynamics, TimeReference;
+  - TrafficSignalState, Phase, TrafficSignalController, TrafficDefinition;
+  - every Position variant, Route/Trajectory references and shapes;
 - C ABI v1.3 can parse/serialize the new fragments and retains explicit handle,
   byte, warning, and error ownership;
 - PyO3 compatibility classes cover all implemented models, ElementTree
@@ -22,12 +26,12 @@ doors over one Rust engine.
 
 ## Verification
 
-- `cargo test --workspace`: 52 tests passed;
+- `cargo test --workspace`: 61 tests passed;
 - `cargo clippy --workspace --all-targets -- -D warnings`: passed;
 - `cargo fmt --all -- --check`: passed;
 - Python smoke tests: passed;
 - Python differential checks against the original package: passed for entity
-  models and Entities;
+  models, Entities, traffic models and the complete Position graph;
 - C/C++ smoke sources: passed Clang syntax checks;
 - C ABI v1.3 dynamic library: passed runtime checks.
 
@@ -38,11 +42,10 @@ doors over one Rust engine.
 - Python still lacks direct legacy mutation of every public attribute and
   class-level `VersionBase.version_*` attribute emulation.
 - Maturin wheel packaging and cross-platform CI are not configured yet.
-- Catalog file I/O and the full Scenario/Storyboard/action/trigger/position
-  graph remain to be migrated.
+- Catalog file I/O and the Scenario/Storyboard/action/trigger graph remain to
+  be migrated.
 
 ## Next wave
 
-Implement `Catalog`, `RoadNetwork`, and the remaining core Scenario container
-types, then proceed through Storyboard, Actions, Triggers, and Positions until
-the XOSC graph can round-trip complete `.xosc` documents.
+Complete the XOSC actions/triggers/storyboard/scenario waves, remaining XOSC
+utility and file-I/O types, then the OpenDRIVE engine and ScenarioGenerator.

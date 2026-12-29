@@ -1,5 +1,48 @@
 use crate::error::Error;
 
+/// An integer OpenSCENARIO value or a `$`-prefixed parameter expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IntegerValue {
+    Number(i64),
+    Expression(String),
+    Unset,
+}
+
+impl IntegerValue {
+    pub fn number(value: i64) -> Self {
+        Self::Number(value)
+    }
+
+    pub fn expression(value: impl Into<String>) -> Self {
+        Self::Expression(value.into())
+    }
+
+    pub const fn unset() -> Self {
+        Self::Unset
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        if value.starts_with('$') {
+            return Ok(Self::expression(value));
+        }
+        value.trim().parse::<i64>().map(Self::number).map_err(|_| {
+            Error::validation(format!(
+                "{value} is not a valid type of int input to openscenario, \
+                     if a string is used as a int value (parameter or expression), \
+                     it should have a $ as the first char."
+            ))
+        })
+    }
+
+    pub fn python_string(&self) -> String {
+        match self {
+            Self::Number(value) => value.to_string(),
+            Self::Expression(value) => value.clone(),
+            Self::Unset => "None".to_owned(),
+        }
+    }
+}
+
 /// A numeric OpenSCENARIO value or a `$`-prefixed parameter expression.
 ///
 /// `Unset` preserves the historical Python conversion of `None` to the
