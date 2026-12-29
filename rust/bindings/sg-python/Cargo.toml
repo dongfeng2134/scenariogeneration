@@ -1,0 +1,16 @@
+[package]
+name = "sg-python"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "sg_python"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+pyo3 = { workspace = true, features = ["extension-module", "abi3-py39"] }
+sg-engine = { path = "../../crates/sg-engine" }

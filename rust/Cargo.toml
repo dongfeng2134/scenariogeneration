@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/sg-engine",
+    "bindings/sg-ffi",
+    "bindings/sg-python",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+repository = "https://github.com/pyoscx/scenariogeneration"
+
+[workspace.dependencies]
+chrono = "0.4.46"
+pyo3 = "0.30.1"
+quick-xml = "0.43.0"
+roxmltree = "0.21.3"
