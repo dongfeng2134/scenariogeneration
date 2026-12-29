@@ -483,7 +483,10 @@ fn rule_from_any(value: &Bound<'_, PyAny>) -> PyResult<Rule> {
     enum_fallback_type_error(value, "Rule")
 }
 
-fn enum_fallback_type_error<T>(value: &Bound<'_, PyAny>, enum_name: &str) -> PyResult<T> {
+pub(crate) fn enum_fallback_type_error<T>(
+    value: &Bound<'_, PyAny>,
+    enum_name: &str,
+) -> PyResult<T> {
     if value.is_none() {
         return Err(PyTypeError::new_err(format!(
             "None value not a valid option for: \

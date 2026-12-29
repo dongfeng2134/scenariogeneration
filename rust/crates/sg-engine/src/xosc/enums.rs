@@ -202,3 +202,76 @@ impl fmt::Display for Rule {
         formatter.write_str(self.raw_name())
     }
 }
+
+const OBJECT_TYPE_NAMES: &[&str] = &["pedestrian", "vehicle", "miscellaneous", "external"];
+
+/// Version-aware selection of entity types.
+#[derive(Debug, Clone)]
+pub struct ObjectType(VersionedEnum);
+
+impl ObjectType {
+    pub fn pedestrian() -> Self {
+        Self(VersionedEnum::defined(
+            "ObjectType",
+            "pedestrian",
+            0,
+            4,
+            None,
+        ))
+    }
+
+    pub fn vehicle() -> Self {
+        Self(VersionedEnum::defined("ObjectType", "vehicle", 0, 4, None))
+    }
+
+    pub fn miscellaneous() -> Self {
+        Self(VersionedEnum::defined(
+            "ObjectType",
+            "miscellaneous",
+            0,
+            4,
+            None,
+        ))
+    }
+
+    pub fn external() -> Self {
+        Self(VersionedEnum::defined("ObjectType", "external", 1, 4, None))
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        VersionedEnum::parsed("ObjectType", value, OBJECT_TYPE_NAMES).map(Self)
+    }
+
+    pub fn from_semantic_name(value: &str) -> Result<Self, Error> {
+        match value {
+            "pedestrian" => Ok(Self::pedestrian()),
+            "vehicle" => Ok(Self::vehicle()),
+            "miscellaneous" => Ok(Self::miscellaneous()),
+            "external" => Ok(Self::external()),
+            value if value.starts_with('$') => Self::parse(value),
+            value => Err(Error::invalid_enum("ObjectType", value)),
+        }
+    }
+
+    pub fn wire_name(&self, version: OpenScenarioVersion) -> Result<(&str, Vec<Warning>), Error> {
+        self.0.wire_name(version)
+    }
+
+    pub fn raw_name(&self) -> &str {
+        self.0.raw_name()
+    }
+}
+
+impl PartialEq for ObjectType {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for ObjectType {}
+
+impl fmt::Display for ObjectType {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.raw_name())
+    }
+}

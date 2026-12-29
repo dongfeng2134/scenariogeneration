@@ -12,6 +12,7 @@ use sg_engine::xosc::{FileHeader, License, OpenScenarioVersion, Properties};
 use sg_engine::{CompatibilityProfile, Error, ErrorCode, ErrorDetail};
 
 mod state;
+mod xosc_entities;
 mod xosc_parameters;
 mod xosc_variables;
 
@@ -20,6 +21,13 @@ create_exception!(
     OpenSCENARIOVersionError,
     PyException,
     "The requested OpenSCENARIO version does not support the requested feature."
+);
+
+create_exception!(
+    sg_python,
+    XMLStructureError,
+    PyException,
+    "Required XML structure is missing."
 );
 
 #[pyclass(name = "License", module = "sg_python.xosc")]
@@ -299,9 +307,16 @@ pub(crate) fn map_engine_error(error: Error) -> PyErr {
             )),
             _ => PyValueError::new_err(message),
         },
-        ErrorCode::Xml | ErrorCode::InvalidAttribute | ErrorCode::Validation => {
-            PyValueError::new_err(message)
-        }
+        ErrorCode::InvalidAttribute => match error.detail() {
+            Some(ErrorDetail::InvalidFloat { value }) => PyValueError::new_err(format!(
+                "{value} is not a valid type of float input to openscenario, \
+                     if a string is used as a float value (parameter or expression), \
+                     it should have a $ as the first char.."
+            )),
+            _ => PyValueError::new_err(message),
+        },
+        ErrorCode::Xml | ErrorCode::Validation => PyValueError::new_err(message),
+        ErrorCode::XmlStructure => XMLStructureError::new_err(message),
     }
 }
 
@@ -319,9 +334,18 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<xosc_parameters::PyParameterDeclarations>()?;
     module.add_class::<xosc_variables::PyVariable>()?;
     module.add_class::<xosc_variables::PyVariableDeclarations>()?;
+    module.add_class::<xosc_entities::PyAxle>()?;
+    module.add_class::<xosc_entities::PyAxles>()?;
+    module.add_class::<xosc_entities::PyObjectType>()?;
+    module.add_class::<xosc_entities::PyEntityRef>()?;
+    module.add_class::<xosc_entities::PyEntity>()?;
     module.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),
+    )?;
+    module.add(
+        "XMLStructureError",
+        module.py().get_type::<XMLStructureError>(),
     )?;
 
     let xosc = PyModule::new(module.py(), "sg_python.xosc")?;
@@ -337,9 +361,18 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     xosc.add_class::<xosc_parameters::PyParameterDeclarations>()?;
     xosc.add_class::<xosc_variables::PyVariable>()?;
     xosc.add_class::<xosc_variables::PyVariableDeclarations>()?;
+    xosc.add_class::<xosc_entities::PyAxle>()?;
+    xosc.add_class::<xosc_entities::PyAxles>()?;
+    xosc.add_class::<xosc_entities::PyObjectType>()?;
+    xosc.add_class::<xosc_entities::PyEntityRef>()?;
+    xosc.add_class::<xosc_entities::PyEntity>()?;
     xosc.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),
+    )?;
+    xosc.add(
+        "XMLStructureError",
+        module.py().get_type::<XMLStructureError>(),
     )?;
     module.add_submodule(&xosc)?;
     Ok(())

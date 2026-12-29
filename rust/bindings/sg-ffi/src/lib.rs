@@ -8,13 +8,14 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::str;
 
 use sg_engine::xosc::{
-    OpenScenarioVersion, Parameter, ParameterDeclarations, ParameterType, Variable,
-    VariableDeclarations, XoscFragment, parse_xml_fragment,
+    Axle, Axles, Entity, EntityRef, NumericValue, ObjectType, OpenScenarioVersion, Parameter,
+    ParameterDeclarations, ParameterType, Variable, VariableDeclarations, XoscFragment,
+    parse_xml_fragment,
 };
 use sg_engine::{CompatibilityProfile, Error, ErrorCode};
 
 /// Packed ABI version: major in the high 16 bits, minor in the low 16 bits.
-pub const SG_ABI_VERSION: u32 = (1 << 16) | 2;
+pub const SG_ABI_VERSION: u32 = (1 << 16) | 3;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +29,7 @@ pub enum SgStatus {
     Internal = 6,
     InvalidEnum = 7,
     Validation = 8,
+    XmlStructure = 9,
 }
 
 #[repr(C)]
@@ -41,6 +43,16 @@ pub enum SgCompatibilityProfile {
 pub struct SgBytes {
     pub data: *mut u8,
     pub len: usize,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct SgAxle {
+    pub max_steering: f64,
+    pub wheel_diameter: f64,
+    pub track_width: f64,
+    pub position_x: f64,
+    pub position_z: f64,
 }
 
 /// Opaque document handle owned by the C caller until
@@ -148,7 +160,10 @@ pub unsafe extern "C" fn sg_document_set_version(
         let version = OpenScenarioVersion::new(major, minor);
         match &mut document.inner {
             XoscFragment::FileHeader(header) => header.set_version(version),
-            XoscFragment::ParameterDeclarations(_) | XoscFragment::VariableDeclarations(_) => {
+            XoscFragment::ParameterDeclarations(_)
+            | XoscFragment::VariableDeclarations(_)
+            | XoscFragment::Axles(_)
+            | XoscFragment::Entity(_) => {
                 document.version = version;
             }
         }
@@ -208,7 +223,10 @@ pub unsafe extern "C" fn sg_document_add_parameter_declaration(
         let document = unsafe { &mut *document };
         let declarations = match &mut document.inner {
             XoscFragment::ParameterDeclarations(declarations) => declarations,
-            XoscFragment::FileHeader(_) | XoscFragment::VariableDeclarations(_) => {
+            XoscFragment::FileHeader(_)
+            | XoscFragment::VariableDeclarations(_)
+            | XoscFragment::Axles(_)
+            | XoscFragment::Entity(_) => {
                 return invalid_argument("document is not a ParameterDeclarations document");
             }
         };
@@ -297,12 +315,199 @@ pub unsafe extern "C" fn sg_document_add_variable_declaration(
         let document = unsafe { &mut *document };
         let declarations = match &mut document.inner {
             XoscFragment::VariableDeclarations(declarations) => declarations,
-            XoscFragment::FileHeader(_) | XoscFragment::ParameterDeclarations(_) => {
+            XoscFragment::FileHeader(_)
+            | XoscFragment::ParameterDeclarations(_)
+            | XoscFragment::Axles(_)
+            | XoscFragment::Entity(_) => {
                 return invalid_argument("document is not a VariableDeclarations document");
             }
         };
         declarations.add_variable(Variable::new(name, variable_type, value));
         document.warnings.borrow_mut().clear();
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Create an Axles document from optional front-axle and mandatory rear-axle
+/// data.
+///
+/// # Safety
+///
+/// `rear_axle` and `out_document` must be non-null and valid. `front_axle` may
+/// be null; otherwise it must be valid for one `SgAxle`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_new_axles(
+    front_axle: *const SgAxle,
+    rear_axle: *const SgAxle,
+    out_document: *mut *mut SgDocument,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if rear_axle.is_null() || out_document.is_null() {
+            return invalid_argument("rear_axle and out_document are required");
+        }
+        // SAFETY: `rear_axle` was checked for null and is valid for one value.
+        let rear_axle = axle_from_sg(unsafe { *rear_axle });
+        let front_axle = if front_axle.is_null() {
+            None
+        } else {
+            // SAFETY: `front_axle` is non-null and valid for one value.
+            Some(axle_from_sg(unsafe { *front_axle }))
+        };
+        let document = Box::into_raw(Box::new(SgDocument {
+            inner: XoscFragment::Axles(Axles::new(front_axle, rear_axle)),
+            version: OpenScenarioVersion::latest(),
+            warnings: RefCell::new(Vec::new()),
+        }));
+        // SAFETY: `out_document` is non-null and writable for one pointer.
+        unsafe {
+            out_document.write(document);
+        }
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Add an additional axle to an Axles document.
+///
+/// # Safety
+///
+/// `document` must be a live mutable handle and `axle` must be valid for one
+/// `SgAxle`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_add_additional_axle(
+    document: *mut SgDocument,
+    axle: *const SgAxle,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() || axle.is_null() {
+            return invalid_argument("document and axle are required");
+        }
+        // SAFETY: `document` is a live handle and `axle` is valid for one value.
+        let document = unsafe { &mut *document };
+        // SAFETY: `axle` was checked for null and is valid for one value.
+        let axle = axle_from_sg(unsafe { *axle });
+        let axles = match &mut document.inner {
+            XoscFragment::Axles(axles) => axles,
+            _ => return invalid_argument("document is not an Axles document"),
+        };
+        axles.add_additional_axle(axle);
+        document.warnings.borrow_mut().clear();
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Create an EntitySelection from object-type names.
+///
+/// # Safety
+///
+/// Every non-null pointer must remain readable and valid for its declared
+/// length during this call. `out_document` must be writable for one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_new_entity_by_types(
+    name: *const u8,
+    name_len: usize,
+    object_types: *const *const u8,
+    object_type_lens: *const usize,
+    object_type_count: usize,
+    out_document: *mut *mut SgDocument,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_document.is_null()
+            || (object_type_count > 0 && (object_types.is_null() || object_type_lens.is_null()))
+        {
+            return invalid_argument("out_document and object-type arrays are required");
+        }
+        // SAFETY: The caller guarantees the name pointer and length are valid.
+        let name = match unsafe { borrowed_utf8(name, name_len, "name") } {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        let mut parsed_types = Vec::with_capacity(object_type_count);
+        for index in 0..object_type_count {
+            // SAFETY: The caller guarantees both arrays have `object_type_count`
+            // entries and each referenced byte slice is readable.
+            let (type_ptr, type_len) =
+                unsafe { (*object_types.add(index), *object_type_lens.add(index)) };
+            // SAFETY: The referenced slice follows the same caller contract.
+            let value = match unsafe { borrowed_utf8(type_ptr, type_len, "object_type") } {
+                Ok(value) => value,
+                Err(message) => return invalid_argument(message),
+            };
+            match ObjectType::from_semantic_name(value) {
+                Ok(value) => parsed_types.push(value),
+                Err(error) => return status_from_engine_error(&error),
+            }
+        }
+        let document = Box::into_raw(Box::new(SgDocument {
+            inner: XoscFragment::Entity(Entity::from_object_types(name, parsed_types)),
+            version: OpenScenarioVersion::latest(),
+            warnings: RefCell::new(Vec::new()),
+        }));
+        // SAFETY: `out_document` is non-null and writable for one pointer.
+        unsafe {
+            out_document.write(document);
+        }
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Create an EntitySelection from one or more explicit entity references.
+///
+/// # Safety
+///
+/// Every non-null pointer must remain readable and valid for its declared
+/// length during this call. `out_document` must be writable for one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_new_entity_by_refs(
+    name: *const u8,
+    name_len: usize,
+    entity_refs: *const *const u8,
+    entity_ref_lens: *const usize,
+    entity_ref_count: usize,
+    out_document: *mut *mut SgDocument,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_document.is_null()
+            || entity_refs.is_null()
+            || entity_ref_lens.is_null()
+            || entity_ref_count == 0
+        {
+            return invalid_argument("out_document and at least one entity reference are required");
+        }
+        // SAFETY: The caller guarantees the name pointer and length are valid.
+        let name = match unsafe { borrowed_utf8(name, name_len, "name") } {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        let mut parsed_refs = Vec::with_capacity(entity_ref_count);
+        for index in 0..entity_ref_count {
+            // SAFETY: The caller guarantees both arrays have `entity_ref_count`
+            // entries and each referenced byte slice is readable.
+            let (ref_ptr, ref_len) =
+                unsafe { (*entity_refs.add(index), *entity_ref_lens.add(index)) };
+            // SAFETY: The referenced slice follows the same caller contract.
+            let value = match unsafe { borrowed_utf8(ref_ptr, ref_len, "entity_ref") } {
+                Ok(value) => value,
+                Err(message) => return invalid_argument(message),
+            };
+            parsed_refs.push(EntityRef::new(value));
+        }
+        let document = Box::into_raw(Box::new(SgDocument {
+            inner: XoscFragment::Entity(Entity::from_entity_refs(name, parsed_refs)),
+            version: OpenScenarioVersion::latest(),
+            warnings: RefCell::new(Vec::new()),
+        }));
+        // SAFETY: `out_document` is non-null and writable for one pointer.
+        unsafe {
+            out_document.write(document);
+        }
         SgStatus::Ok
     }));
     result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
@@ -366,6 +571,32 @@ pub unsafe extern "C" fn sg_document_serialize_xml(
                     Err(error) => return status_from_engine_error(&error),
                 }
             }
+            XoscFragment::Axles(axles) => match axles.to_xml(document.version) {
+                Ok(rendered) => {
+                    let (xml, warnings) = rendered.into_parts();
+                    (
+                        xml,
+                        warnings
+                            .iter()
+                            .map(|warning| warning.message().as_bytes().to_vec())
+                            .collect(),
+                    )
+                }
+                Err(error) => return status_from_engine_error(&error),
+            },
+            XoscFragment::Entity(entity) => match entity.to_xml(document.version) {
+                Ok(rendered) => {
+                    let (xml, warnings) = rendered.into_parts();
+                    (
+                        xml,
+                        warnings
+                            .iter()
+                            .map(|warning| warning.message().as_bytes().to_vec())
+                            .collect(),
+                    )
+                }
+                Err(error) => return status_from_engine_error(&error),
+            },
         };
         *document.warnings.borrow_mut() = warnings;
         let buffer = into_sg_bytes(xml.into_bytes());
@@ -530,7 +761,9 @@ unsafe fn parse_document_with_profile(
                 let version = match &fragment {
                     XoscFragment::FileHeader(header) => header.version(),
                     XoscFragment::ParameterDeclarations(_)
-                    | XoscFragment::VariableDeclarations(_) => OpenScenarioVersion::latest(),
+                    | XoscFragment::VariableDeclarations(_)
+                    | XoscFragment::Axles(_)
+                    | XoscFragment::Entity(_) => OpenScenarioVersion::latest(),
                 };
                 let document = Box::into_raw(Box::new(SgDocument {
                     inner: fragment,
@@ -568,6 +801,16 @@ unsafe fn borrowed_utf8<'a>(
     str::from_utf8(bytes).map_err(|error| format!("{field_name} is not valid UTF-8: {error}"))
 }
 
+fn axle_from_sg(value: SgAxle) -> Axle {
+    Axle::new(
+        NumericValue::number(value.max_steering),
+        NumericValue::number(value.wheel_diameter),
+        NumericValue::number(value.track_width),
+        NumericValue::number(value.position_x),
+        NumericValue::number(value.position_z),
+    )
+}
+
 fn into_sg_bytes(bytes: Vec<u8>) -> SgBytes {
     if bytes.is_empty() {
         return SgBytes {
@@ -591,6 +834,7 @@ fn status_from_engine_error(error: &Error) -> SgStatus {
         ErrorCode::VersionFeature => SgStatus::VersionFeature,
         ErrorCode::InvalidEnum => SgStatus::InvalidEnum,
         ErrorCode::Validation => SgStatus::Validation,
+        ErrorCode::XmlStructure => SgStatus::XmlStructure,
     }
 }
 
@@ -627,8 +871,8 @@ mod tests {
     );
 
     #[test]
-    fn reports_v1_2_abi_version() {
-        assert_eq!(sg_abi_version(), (1 << 16) | 2);
+    fn reports_v1_3_abi_version() {
+        assert_eq!(sg_abi_version(), (1 << 16) | 3);
     }
 
     #[test]
@@ -810,6 +1054,128 @@ mod tests {
             sg_bytes_free(&mut bytes);
             sg_document_release(document);
         }
+    }
+
+    #[test]
+    fn creates_and_serializes_axles() {
+        let front = SgAxle {
+            max_steering: 0.5,
+            wheel_diameter: 0.65,
+            track_width: 1.6,
+            position_x: 2.8,
+            position_z: 0.35,
+        };
+        let rear = SgAxle {
+            max_steering: 0.0,
+            wheel_diameter: 0.65,
+            track_width: 1.6,
+            position_x: 0.0,
+            position_z: 0.35,
+        };
+        let mut document = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_document_new_axles(&front, &rear, &mut document) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_document_add_additional_axle(document, &rear) },
+            SgStatus::Ok
+        );
+        let mut bytes = SgBytes {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(document, &mut bytes) },
+            SgStatus::Ok
+        );
+        let serialized = unsafe { std::slice::from_raw_parts(bytes.data, bytes.len) };
+        let serialized = std::str::from_utf8(serialized).unwrap();
+        assert!(serialized.contains("<FrontAxle maxSteering=\"0.5\""));
+        assert!(serialized.contains("<RearAxle maxSteering=\"0.0\""));
+        assert!(serialized.contains("<AdditionalAxle maxSteering=\"0.0\""));
+
+        unsafe {
+            sg_bytes_free(&mut bytes);
+            sg_document_release(document);
+        }
+
+        let mut no_front = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_document_new_axles(std::ptr::null(), &rear, &mut no_front) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_document_set_version(no_front, 1, 2) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(no_front, &mut bytes) },
+            SgStatus::VersionFeature
+        );
+        unsafe {
+            sg_document_release(no_front);
+        }
+    }
+
+    #[test]
+    fn creates_entities_and_reports_missing_members() {
+        let name = b"ego";
+        let vehicle = b"vehicle";
+        let external = b"external";
+        let type_ptrs = [vehicle.as_ptr(), external.as_ptr()];
+        let type_lens = [vehicle.len(), external.len()];
+        let mut document = std::ptr::null_mut();
+        assert_eq!(
+            unsafe {
+                sg_document_new_entity_by_types(
+                    name.as_ptr(),
+                    name.len(),
+                    type_ptrs.as_ptr(),
+                    type_lens.as_ptr(),
+                    type_ptrs.len(),
+                    &mut document,
+                )
+            },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_document_set_version(document, 1, 0) },
+            SgStatus::Ok
+        );
+        let mut bytes = SgBytes {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(document, &mut bytes) },
+            SgStatus::VersionFeature
+        );
+        assert_eq!(
+            unsafe { sg_document_set_version(document, 1, 1) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(document, &mut bytes) },
+            SgStatus::Ok
+        );
+        let serialized = unsafe { std::slice::from_raw_parts(bytes.data, bytes.len) };
+        assert!(
+            std::str::from_utf8(serialized)
+                .unwrap()
+                .contains("objectType=\"external\"")
+        );
+        unsafe {
+            sg_bytes_free(&mut bytes);
+            sg_document_release(document);
+        }
+
+        let missing = b"<EntitySelection name=\"ego\"/>";
+        let mut invalid = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_document_parse_xml(missing.as_ptr(), missing.len(), &mut invalid) },
+            SgStatus::XmlStructure
+        );
     }
 
     #[test]

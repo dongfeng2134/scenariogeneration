@@ -12,6 +12,7 @@ pub enum ErrorCode {
     VersionFeature,
     InvalidEnum,
     Validation,
+    XmlStructure,
 }
 
 /// Optional structured context consumed by language bindings.
@@ -19,6 +20,8 @@ pub enum ErrorCode {
 pub enum ErrorDetail {
     MissingAttribute { name: String },
     InvalidEnum { enum_name: String, value: String },
+    MissingField { field: String, parent: String },
+    InvalidFloat { value: String },
 }
 
 /// Engine error with a structured code and actionable message.
@@ -67,6 +70,29 @@ impl Error {
         );
         error.detail = Some(ErrorDetail::InvalidEnum {
             enum_name: enum_name.to_owned(),
+            value: value.to_owned(),
+        });
+        error
+    }
+
+    pub(crate) fn missing_field(field: &str, parent: &str) -> Self {
+        let mut error = Self::new(
+            ErrorCode::XmlStructure,
+            format!("Mandatory field {field} not found in {parent}"),
+        );
+        error.detail = Some(ErrorDetail::MissingField {
+            field: field.to_owned(),
+            parent: parent.to_owned(),
+        });
+        error
+    }
+
+    pub(crate) fn invalid_float(value: &str) -> Self {
+        let mut error = Self::new(
+            ErrorCode::InvalidAttribute,
+            format!("`{value}` is not a valid floating-point value"),
+        );
+        error.detail = Some(ErrorDetail::InvalidFloat {
             value: value.to_owned(),
         });
         error

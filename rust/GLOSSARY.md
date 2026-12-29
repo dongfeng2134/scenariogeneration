@@ -23,5 +23,17 @@
 - **Variable**: A named, typed OpenSCENARIO variable introduced in V1.2.
 - **VariableDeclarations**: Ordered collection of `Variable` declarations,
   introduced in OpenSCENARIO 1.2.
+- **NumericValue**: A finite floating-point value, a `$`-expression, or the
+  compatibility-only Python `None` representation.
+- **ObjectType**: Version-aware entity selection type; `external` starts in
+  OpenSCENARIO 1.1.
+- **Axle**: Steering, wheel, track-width, and position attributes for one axle.
+- **Axles**: Optional front axle, mandatory rear axle, and optional additional
+  axles; a front axle is mandatory through OpenSCENARIO 1.2.
+- **EntityRef**: Named reference to an entity.
+- **Entity**: OpenSCENARIO `EntitySelection`, containing either `ByType`
+  entries or `EntityRef` entries.
+- **XMLStructureError**: Binding-facing exception for a missing mandatory XML
+  child such as `Members` or `RearAxle`.
 - **Document handle**: An opaque C ABI handle owning one engine document. It is
   released through the matching `sg_document_release` function.

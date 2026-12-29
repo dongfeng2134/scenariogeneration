@@ -13,6 +13,14 @@
 
 namespace sg {
 
+struct Axle {
+    double max_steering;
+    double wheel_diameter;
+    double track_width;
+    double position_x;
+    double position_z;
+};
+
 namespace detail {
 
 inline std::string last_error() {
@@ -30,6 +38,16 @@ inline void check(::sg_status status) {
     }
     const std::string message = last_error();
     throw std::runtime_error(message.empty() ? "scenariogeneration call failed" : message);
+}
+
+inline ::sg_axle raw_axle(const Axle &axle) noexcept {
+    return {
+        axle.max_steering,
+        axle.wheel_diameter,
+        axle.track_width,
+        axle.position_x,
+        axle.position_z,
+    };
 }
 
 }  // namespace detail
@@ -125,6 +143,69 @@ public:
         return document;
     }
 
+    static Document axles(const Axle &rear) {
+        Document document;
+        const auto raw = detail::raw_axle(rear);
+        detail::check(::sg_document_new_axles(
+            nullptr, &raw, &document.handle_));
+        return document;
+    }
+
+    static Document axles(const Axle &front, const Axle &rear) {
+        Document document;
+        const auto raw_front = detail::raw_axle(front);
+        const auto raw_rear = detail::raw_axle(rear);
+        detail::check(::sg_document_new_axles(
+            &raw_front, &raw_rear, &document.handle_));
+        return document;
+    }
+
+    static Document entity_by_types(
+        std::string_view name,
+        const std::vector<std::string_view> &object_types) {
+        Document document;
+        std::vector<const std::uint8_t *> data;
+        std::vector<std::size_t> lens;
+        data.reserve(object_types.size());
+        lens.reserve(object_types.size());
+        for (const auto value : object_types) {
+            data.push_back(
+                reinterpret_cast<const std::uint8_t *>(value.data()));
+            lens.push_back(value.size());
+        }
+        detail::check(::sg_document_new_entity_by_types(
+            reinterpret_cast<const std::uint8_t *>(name.data()),
+            name.size(),
+            data.data(),
+            lens.data(),
+            data.size(),
+            &document.handle_));
+        return document;
+    }
+
+    static Document entity_by_refs(
+        std::string_view name,
+        const std::vector<std::string_view> &entity_refs) {
+        Document document;
+        std::vector<const std::uint8_t *> data;
+        std::vector<std::size_t> lens;
+        data.reserve(entity_refs.size());
+        lens.reserve(entity_refs.size());
+        for (const auto value : entity_refs) {
+            data.push_back(
+                reinterpret_cast<const std::uint8_t *>(value.data()));
+            lens.push_back(value.size());
+        }
+        detail::check(::sg_document_new_entity_by_refs(
+            reinterpret_cast<const std::uint8_t *>(name.data()),
+            name.size(),
+            data.data(),
+            lens.data(),
+            data.size(),
+            &document.handle_));
+        return document;
+    }
+
     void set_version(std::int32_t major, std::int32_t minor) {
         detail::check(::sg_document_set_version(handle_, major, minor));
     }
@@ -167,6 +248,11 @@ public:
             variable_type.size(),
             value_data,
             value.size()));
+    }
+
+    void add_additional_axle(const Axle &axle) {
+        const auto raw = detail::raw_axle(axle);
+        detail::check(::sg_document_add_additional_axle(handle_, &raw));
     }
 
     std::string serialize_xml() const {

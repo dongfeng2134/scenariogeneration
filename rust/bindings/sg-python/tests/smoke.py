@@ -320,4 +320,134 @@ except ValueError as error:
 else:
     raise AssertionError("bad Variable parameterType was accepted")
 
+xosc.VersionBase().setVersion(minor=4)
+axle = xosc.Axle(1, 1, 2, 1, 1)
+assert ET.tostring(axle.get_element(), encoding="unicode") == (
+    '<AdditionalAxle maxSteering="1.0" wheelDiameter="1.0" '
+    'trackWidth="2.0" positionX="1.0" positionZ="1.0" />'
+)
+assert ET.tostring(axle.get_element("FrontAxle"), encoding="unicode") == (
+    '<FrontAxle maxSteering="1.0" wheelDiameter="1.0" '
+    'trackWidth="2.0" positionX="1.0" positionZ="1.0" />'
+)
+assert xosc.Axle.parse(axle.get_element()) == axle
+assert ET.tostring(
+    xosc.Axle(None, 1, 1, 1, 1).get_element(), encoding="unicode"
+).endswith('maxSteering="None" wheelDiameter="1.0" '
+           'trackWidth="1.0" positionX="1.0" positionZ="1.0" />')
+try:
+    xosc.Axle("bad", 1, 1, 1, 1)
+except ValueError as error:
+    assert str(error) == (
+        "bad is not a valid type of float input to openscenario, "
+        "if a string is used as a float value (parameter or expression), "
+        "it should have a $ as the first char.."
+    )
+else:
+    raise AssertionError("bad Axle float was accepted")
+
+front_axle = xosc.Axle(0.5, 0.65, 1.6,2.8, 0.35)
+rear_axle = xosc.Axle(0.0, 0.65, 1.6, 0.0, 0.35)
+additional_axle = xosc.Axle(0.0, 0.7, 1.7, 1.2, 0.35)
+axles = xosc.Axles(front_axle, rear_axle)
+assert axles.add_axle(additional_axle) is axles
+axles_element = axles.get_element()
+assert ET.tostring(axles_element, encoding="unicode") == (
+    "<Axles>"
+    '<FrontAxle maxSteering="0.5" wheelDiameter="0.65" '
+    'trackWidth="1.6" positionX="2.8" positionZ="0.35" />'
+    '<RearAxle maxSteering="0.0" wheelDiameter="0.65" '
+    'trackWidth="1.6" positionX="0.0" positionZ="0.35" />'
+    '<AdditionalAxle maxSteering="0.0" wheelDiameter="0.7" '
+    'trackWidth="1.7" positionX="1.2" positionZ="0.35" />'
+    "</Axles>"
+)
+assert xosc.Axles.parse(axles_element) == axles
+
+xosc.VersionBase().setVersion(minor=2)
+try:
+    xosc.Axles(None, rear_axle).get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "A front axle is required for OSC versions up to 1.2."
+    )
+else:
+    raise AssertionError("Axles without front axle passed in OpenSCENARIO 1.2")
+xosc.VersionBase().setVersion(minor=3)
+assert ET.tostring(
+    xosc.Axles(None, rear_axle).get_element(), encoding="unicode"
+).startswith("<Axles><RearAxle ")
+
+try:
+    xosc.Axles("bad", rear_axle)
+except TypeError as error:
+    assert str(error) == "frontaxle input is not of type Axle"
+else:
+    raise AssertionError("bad Axles front axle was accepted")
+
+xosc.VersionBase().setVersion(minor=4)
+entity = xosc.Entity("ego", object_type=xosc.ObjectType.vehicle)
+assert ET.tostring(entity.get_element(), encoding="unicode") == (
+    '<EntitySelection name="ego"><Members>'
+    '<ByType objectType="vehicle" />'
+    "</Members></EntitySelection>"
+)
+assert xosc.Entity.parse(entity.get_element()) == entity
+
+entity_refs = xosc.Entity("ego", entityref=["Ego", "Ego2"])
+assert ET.tostring(entity_refs.get_element(), encoding="unicode") == (
+    '<EntitySelection name="ego"><Members>'
+    '<EntityRef entityRef="Ego" />'
+    '<EntityRef entityRef="Ego2" />'
+    "</Members></EntitySelection>"
+)
+assert xosc.Entity.parse(entity_refs.get_element()) == entity_refs
+
+for kwargs, message in (
+    (
+        {"object_type": xosc.ObjectType.vehicle, "entityref": "Ego"},
+        "only one of objecttype or entityref are alowed",
+    ),
+    ({}, "either objecttype or entityref is requiered"),
+):
+    try:
+        xosc.Entity("ego", **kwargs)
+    except KeyError as error:
+        assert error.args == (message,)
+    else:
+        raise AssertionError("invalid Entity selection was accepted")
+
+try:
+    xosc.Entity("ego", object_type="dummy")
+except ValueError as error:
+    assert str(error) == (
+        "dummy is not a valid string input for Enumeration type "
+        "<class 'scenariogeneration.xosc.enumerations.ObjectType'>"
+    )
+else:
+    raise AssertionError("bad ObjectType was accepted")
+
+xosc.VersionBase().setVersion(minor=0)
+try:
+    xosc.Entity(
+        "ego", object_type=xosc.ObjectType.external
+    ).get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "ObjectType.external is not part of OpenSCENARIO V1.0, "
+        "was introduced in V1.1"
+    )
+else:
+    raise AssertionError("ObjectType.external was accepted in OpenSCENARIO 1.0")
+
+xosc.VersionBase().setVersion(minor=4)
+try:
+    xosc.Entity.parse(ET.fromstring('<EntitySelection name="ego" />'))
+except xosc.XMLStructureError as error:
+    assert str(error) == (
+        "Mandatory field Members not found in EntitySelection"
+    )
+else:
+    raise AssertionError("Entity without Members was accepted")
+
 print("sg_python XOSC smoke tests passed")

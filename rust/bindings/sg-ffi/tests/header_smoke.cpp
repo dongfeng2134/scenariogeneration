@@ -24,5 +24,18 @@ int main() {
     if (variables.serialize_xml().empty()) {
         return 3;
     }
+
+    const sg::Axle front{0.5, 0.65, 1.6, 2.8, 0.35};
+    const sg::Axle rear{0.0, 0.65, 1.6, 0.0, 0.35};
+    auto axles = sg::Document::axles(front, rear);
+    axles.add_additional_axle(rear);
+    if (axles.serialize_xml().empty()) {
+        return 4;
+    }
+
+    auto entity = sg::Document::entity_by_types("ego", {"vehicle"});
+    if (entity.serialize_xml().empty()) {
+        return 5;
+    }
     return 0;
 }

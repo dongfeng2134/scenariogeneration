@@ -79,3 +79,24 @@ enum, version, warning, and parse/serialize patterns established here.
 
 The next unit should be `Entities`, taking the first step from declarations
 into the OpenSCENARIO entity graph.
+
+## Checkpoint 4: shared entity foundation
+
+- State: done by `/root` on 2026-12-29 19:07 +08:00
+- Scope:
+  - implement `NumericValue`, `Axle`, `Axles`, `ObjectType`, `EntityRef`, and
+    `Entity`;
+  - preserve Python float formatting, `$expression` and `None` compatibility,
+    OpenSCENARIO 1.2 front-axle rules, ObjectType version rules, and entity
+    selection mutual exclusion;
+  - add cross-language `XMLStructureError` and C ABI v1.3 entity operations;
+  - expose all shared entity primitives through PyO3 and C++.
+- Verification:
+  - 11 engine unit tests, 21 engine integration tests, and 9 C ABI tests pass;
+  - Python smoke and differential checks against the original package pass for
+    axles and entity selection;
+  - C/C++ headers pass syntax checks and the v1.3 dynamic C ABI passes a
+    runtime axles/entity check.
+
+The next unit should be `BoundingBox` with `Center` and `Dimensions`, which
+unblocks Vehicle, Pedestrian, and MiscObject without mixing their full models.

@@ -17,7 +17,8 @@ typedef enum sg_status {
     SG_STATUS_VERSION_FEATURE = 5,
     SG_STATUS_INTERNAL = 6,
     SG_STATUS_INVALID_ENUM = 7,
-    SG_STATUS_VALIDATION = 8
+    SG_STATUS_VALIDATION = 8,
+    SG_STATUS_XML_STRUCTURE = 9
 } sg_status;
 
 typedef enum sg_compatibility_profile {
@@ -31,6 +32,14 @@ typedef struct sg_bytes {
     uint8_t *data;
     size_t len;
 } sg_bytes;
+
+typedef struct sg_axle {
+    double max_steering;
+    double wheel_diameter;
+    double track_width;
+    double position_x;
+    double position_z;
+} sg_axle;
 
 /* Packed version: major in the high 16 bits, minor in the low 16 bits. */
 uint32_t sg_abi_version(void);
@@ -74,6 +83,31 @@ sg_status sg_document_add_variable_declaration(
     size_t variable_type_len,
     const uint8_t *value,
     size_t value_len);
+
+sg_status sg_document_new_axles(
+    const sg_axle *front_axle,
+    const sg_axle *rear_axle,
+    sg_document **out_document);
+
+sg_status sg_document_add_additional_axle(
+    sg_document *document,
+    const sg_axle *axle);
+
+sg_status sg_document_new_entity_by_types(
+    const uint8_t *name,
+    size_t name_len,
+    const uint8_t *const *object_types,
+    const size_t *object_type_lens,
+    size_t object_type_count,
+    sg_document **out_document);
+
+sg_status sg_document_new_entity_by_refs(
+    const uint8_t *name,
+    size_t name_len,
+    const uint8_t *const *entity_refs,
+    const size_t *entity_ref_lens,
+    size_t entity_ref_count,
+    sg_document **out_document);
 
 sg_status sg_document_serialize_xml(
     const sg_document *document,

@@ -80,5 +80,32 @@ int main(void) {
     }
     sg_bytes_free(&bytes);
     sg_document_release(variables);
+
+    sg_axle front = {0.5, 0.65, 1.6, 2.8, 0.35};
+    sg_axle rear = {0.0, 0.65, 1.6, 0.0, 0.35};
+    sg_document *axles = NULL;
+    if (sg_document_new_axles(&front, &rear, &axles) != SG_STATUS_OK) {
+        return 12;
+    }
+    if (sg_document_add_additional_axle(axles, &rear) != SG_STATUS_OK) {
+        sg_document_release(axles);
+        return 13;
+    }
+    sg_document_release(axles);
+
+    const uint8_t entity_name[] = "ego";
+    const uint8_t *types[] = {variable_type};
+    const size_t type_lens[] = {sizeof(variable_type) - 1};
+    sg_document *entity = NULL;
+    if (sg_document_new_entity_by_types(
+            entity_name,
+            sizeof(entity_name) - 1,
+            types,
+            type_lens,
+            1,
+            &entity) != SG_STATUS_OK) {
+        return 14;
+    }
+    sg_document_release(entity);
     return 0;
 }

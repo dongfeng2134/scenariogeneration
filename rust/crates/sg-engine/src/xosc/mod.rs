@@ -1,7 +1,12 @@
+mod axle;
+mod axles;
 mod diagnostics;
+mod entity;
+mod entity_ref;
 mod enums;
 mod file_header;
 mod license;
+mod numeric;
 mod parameter;
 mod parameter_declarations;
 mod properties;
@@ -11,10 +16,15 @@ mod variable_declarations;
 mod version;
 mod versioned_enum;
 
+pub use axle::Axle;
+pub use axles::Axles;
 pub use diagnostics::{RenderedAttributes, RenderedXml, Warning, WarningCode};
-pub use enums::{ParameterType, Rule};
+pub use entity::{Entity, EntityMembers};
+pub use entity_ref::EntityRef;
+pub use enums::{ObjectType, ParameterType, Rule};
 pub use file_header::FileHeader;
 pub use license::License;
+pub use numeric::NumericValue;
 pub use parameter::Parameter;
 pub use parameter_declarations::ParameterDeclarations;
 pub use properties::{Properties, Property};
@@ -29,6 +39,8 @@ use crate::error::{Error, ErrorCode};
 /// A supported XOSC element handled by the generic document front door.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum XoscFragment {
+    Axles(Axles),
+    Entity(Entity),
     FileHeader(FileHeader),
     ParameterDeclarations(ParameterDeclarations),
     VariableDeclarations(VariableDeclarations),
@@ -39,6 +51,8 @@ pub fn parse_xml_fragment(xml: &str, profile: CompatibilityProfile) -> Result<Xo
     let document = roxmltree::Document::parse(xml)
         .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
     match document.root_element().tag_name().name() {
+        "Axles" => Axles::parse_xml(xml).map(XoscFragment::Axles),
+        "EntitySelection" => Entity::parse_xml(xml).map(XoscFragment::Entity),
         "FileHeader" => {
             FileHeader::parse_xml_with_profile(xml, profile).map(XoscFragment::FileHeader)
         }
