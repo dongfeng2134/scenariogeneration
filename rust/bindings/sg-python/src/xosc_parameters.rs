@@ -463,7 +463,7 @@ impl PyParameterDeclarations {
     }
 }
 
-fn parameter_type_from_any(value: &Bound<'_, PyAny>) -> PyResult<ParameterType> {
+pub(crate) fn parameter_type_from_any(value: &Bound<'_, PyAny>) -> PyResult<ParameterType> {
     if let Ok(value) = value.extract::<PyRef<'_, PyParameterType>>() {
         return Ok(value.inner.clone());
     }
@@ -504,11 +504,11 @@ fn parameter_value_string(value: &Bound<'_, PyAny>) -> PyResult<String> {
     python_string(value)
 }
 
-fn python_string(value: &Bound<'_, PyAny>) -> PyResult<String> {
+pub(crate) fn python_string(value: &Bound<'_, PyAny>) -> PyResult<String> {
     value.str()?.extract()
 }
 
-fn attributes_to_dict<'py>(
+pub(crate) fn attributes_to_dict<'py>(
     py: Python<'py>,
     attributes: &[(String, String)],
 ) -> PyResult<Bound<'py, PyDict>> {
@@ -519,7 +519,7 @@ fn attributes_to_dict<'py>(
     Ok(dict)
 }
 
-fn emit_warnings(py: Python<'_>, warnings: &[Warning]) -> PyResult<()> {
+pub(crate) fn emit_warnings(py: Python<'_>, warnings: &[Warning]) -> PyResult<()> {
     if warnings.is_empty() {
         return Ok(());
     }

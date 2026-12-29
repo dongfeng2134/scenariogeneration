@@ -20,5 +20,8 @@
 - **Parameter**: A named, typed parameter declaration with optional constraint
   groups.
 - **ParameterDeclarations**: Ordered collection of `Parameter` declarations.
+- **Variable**: A named, typed OpenSCENARIO variable introduced in V1.2.
+- **VariableDeclarations**: Ordered collection of `Variable` declarations,
+  introduced in OpenSCENARIO 1.2.
 - **Document handle**: An opaque C ABI handle owning one engine document. It is
   released through the matching `sg_document_release` function.

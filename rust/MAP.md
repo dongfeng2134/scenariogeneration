@@ -61,3 +61,21 @@ rest of XOSC without pulling in the entire Scenario graph yet.
 
 The next unit should be `VariableDeclarations`, which reuses the collection,
 enum, version, warning, and parse/serialize patterns established here.
+
+## Checkpoint 3: VariableDeclarations
+
+- State: done by `/root` on 2026-12-29 18:57 +08:00
+- Scope:
+  - implement `Variable` and `VariableDeclarations`;
+  - preserve OpenSCENARIO 1.2 version gates, Python stringified values,
+    warnings, parsing, equality, and empty-declaration behavior;
+  - extend C ABI v1.2 with variable declaration creation/mutation/serialization;
+  - expose `Variable` and `VariableDeclarations` through PyO3.
+- Verification:
+  - 9 engine unit tests, 13 engine integration tests, and 7 C ABI tests pass;
+  - Python smoke and differential checks against the original package pass;
+  - C/C++ headers pass syntax checks and the v1.2 dynamic C ABI passes a
+    runtime variable/warning check.
+
+The next unit should be `Entities`, taking the first step from declarations
+into the OpenSCENARIO entity graph.

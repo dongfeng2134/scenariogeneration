@@ -17,5 +17,12 @@ int main() {
     if (parameters.serialize_xml().empty() || parameters.warnings().size() != 1) {
         return 2;
     }
+
+    auto variables = sg::Document::variable_declarations();
+    variables.set_version(1, 2);
+    variables.add_variable("v", "boolean", "True");
+    if (variables.serialize_xml().empty()) {
+        return 3;
+    }
     return 0;
 }

@@ -119,6 +119,12 @@ public:
         return document;
     }
 
+    static Document variable_declarations() {
+        Document document;
+        detail::check(::sg_document_new_variable_declarations(&document.handle_));
+        return document;
+    }
+
     void set_version(std::int32_t major, std::int32_t minor) {
         detail::check(::sg_document_set_version(handle_, major, minor));
     }
@@ -139,6 +145,26 @@ public:
             name.size(),
             type_data,
             parameter_type.size(),
+            value_data,
+            value.size()));
+    }
+
+    void add_variable(
+        std::string_view name,
+        std::string_view variable_type,
+        std::string_view value) {
+        const auto *name_data =
+            reinterpret_cast<const std::uint8_t *>(name.data());
+        const auto *type_data =
+            reinterpret_cast<const std::uint8_t *>(variable_type.data());
+        const auto *value_data =
+            reinterpret_cast<const std::uint8_t *>(value.data());
+        detail::check(::sg_document_add_variable_declaration(
+            handle_,
+            name_data,
+            name.size(),
+            type_data,
+            variable_type.size(),
             value_data,
             value.size()));
     }

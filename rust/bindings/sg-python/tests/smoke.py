@@ -223,4 +223,101 @@ except KeyError as error:
 else:
     raise AssertionError("missing ParameterDeclaration name was accepted")
 
+xosc.VersionBase().setVersion(minor=2)
+bool_variable = xosc.Variable(
+    "v_bool", xosc.ParameterType.boolean, True
+)
+assert ET.tostring(bool_variable.get_element(), encoding="unicode") == (
+    '<VariableDeclaration name="v_bool" '
+    'variableType="boolean" value="True" />'
+)
+
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    legacy_variable = xosc.Variable(
+        "v_legacy", xosc.ParameterType.integer, 7
+    )
+    legacy_variable_element = legacy_variable.get_element()
+assert ET.tostring(legacy_variable_element, encoding="unicode") == (
+    '<VariableDeclaration name="v_legacy" '
+    'variableType="integer" value="7" />'
+)
+assert [str(item.message) for item in caught] == [
+    "ParameterType.integer is not part of OpenSCENARIO V1.2, "
+    "was deprecated in V1.1 and replaced with: int"
+]
+
+xosc.VersionBase().setVersion(minor=1)
+for action in (
+    lambda: xosc.Variable(
+        "v", xosc.ParameterType.string, "x"
+    ).get_element(),
+    lambda: xosc.VariableDeclarations().get_element(),
+):
+    try:
+        action()
+    except xosc.OpenSCENARIOVersionError as error:
+        assert str(error) == "Variables were introduced in OSC 1.2"
+    else:
+        raise AssertionError("variables were accepted before OpenSCENARIO 1.2")
+
+xosc.VersionBase().setVersion(minor=2)
+variable_declarations = xosc.VariableDeclarations()
+assert ET.tostring(
+    variable_declarations.get_element(), encoding="unicode"
+) == "<VariableDeclarations />"
+assert variable_declarations.add_variable(bool_variable) is variable_declarations
+assert variable_declarations.add_variable(
+    xosc.Variable("v_double", xosc.ParameterType.double, 0.01)
+) is variable_declarations
+variable_declarations_element = variable_declarations.get_element()
+assert ET.tostring(variable_declarations_element, encoding="unicode") == (
+    "<VariableDeclarations>"
+    '<VariableDeclaration name="v_bool" '
+    'variableType="boolean" value="True" />'
+    '<VariableDeclaration name="v_double" '
+    'variableType="double" value="0.01" />'
+    "</VariableDeclarations>"
+)
+assert (
+    xosc.VariableDeclarations.parse(variable_declarations_element)
+    == variable_declarations
+)
+
+try:
+    xosc.VariableDeclarations().add_variable("bad")
+except TypeError as error:
+    assert str(error) == "variable input is not of type Variable"
+else:
+    raise AssertionError("non-Variable was accepted")
+
+try:
+    xosc.VariableDeclarations.parse(
+        ET.fromstring(
+            "<VariableDeclarations><VariableDeclaration "
+            'variableType="string" value="x" />'
+            "</VariableDeclarations>"
+        )
+    )
+except KeyError as error:
+    assert error.args == ("name",)
+else:
+    raise AssertionError("missing VariableDeclaration name was accepted")
+
+try:
+    xosc.VariableDeclarations.parse(
+        ET.fromstring(
+            "<VariableDeclarations><VariableDeclaration "
+            'name="v" variableType="bad" value="x" />'
+            "</VariableDeclarations>"
+        )
+    )
+except ValueError as error:
+    assert str(error) == (
+        "bad is not a valid string input for Enumeration type "
+        "<class 'scenariogeneration.xosc.enumerations.ParameterType'>"
+    )
+else:
+    raise AssertionError("bad Variable parameterType was accepted")
+
 print("sg_python XOSC smoke tests passed")

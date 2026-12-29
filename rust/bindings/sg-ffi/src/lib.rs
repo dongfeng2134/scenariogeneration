@@ -8,13 +8,13 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::str;
 
 use sg_engine::xosc::{
-    OpenScenarioVersion, Parameter, ParameterDeclarations, ParameterType, XoscFragment,
-    parse_xml_fragment,
+    OpenScenarioVersion, Parameter, ParameterDeclarations, ParameterType, Variable,
+    VariableDeclarations, XoscFragment, parse_xml_fragment,
 };
 use sg_engine::{CompatibilityProfile, Error, ErrorCode};
 
 /// Packed ABI version: major in the high 16 bits, minor in the low 16 bits.
-pub const SG_ABI_VERSION: u32 = (1 << 16) | 1;
+pub const SG_ABI_VERSION: u32 = (1 << 16) | 2;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,7 +148,9 @@ pub unsafe extern "C" fn sg_document_set_version(
         let version = OpenScenarioVersion::new(major, minor);
         match &mut document.inner {
             XoscFragment::FileHeader(header) => header.set_version(version),
-            XoscFragment::ParameterDeclarations(_) => document.version = version,
+            XoscFragment::ParameterDeclarations(_) | XoscFragment::VariableDeclarations(_) => {
+                document.version = version;
+            }
         }
         document.warnings.borrow_mut().clear();
         SgStatus::Ok
@@ -206,11 +208,100 @@ pub unsafe extern "C" fn sg_document_add_parameter_declaration(
         let document = unsafe { &mut *document };
         let declarations = match &mut document.inner {
             XoscFragment::ParameterDeclarations(declarations) => declarations,
-            XoscFragment::FileHeader(_) => {
+            XoscFragment::FileHeader(_) | XoscFragment::VariableDeclarations(_) => {
                 return invalid_argument("document is not a ParameterDeclarations document");
             }
         };
         declarations.add_parameter(Parameter::new(name, parameter_type, value));
+        document.warnings.borrow_mut().clear();
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Create an empty VariableDeclarations document at OpenSCENARIO 1.4.
+///
+/// # Safety
+///
+/// `out_document` must be valid writable storage for one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_new_variable_declarations(
+    out_document: *mut *mut SgDocument,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_document.is_null() {
+            return invalid_argument("out_document is required");
+        }
+        let document = Box::into_raw(Box::new(SgDocument {
+            inner: XoscFragment::VariableDeclarations(VariableDeclarations::new()),
+            version: OpenScenarioVersion::latest(),
+            warnings: RefCell::new(Vec::new()),
+        }));
+        // SAFETY: `out_document` is non-null and is writable for one pointer.
+        unsafe {
+            out_document.write(document);
+        }
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Add a variable declaration to a VariableDeclarations document.
+///
+/// # Safety
+///
+/// `document` must be a live mutable handle. Each non-empty byte slice must
+/// remain readable for the duration of this call and contain UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_add_variable_declaration(
+    document: *mut SgDocument,
+    name: *const u8,
+    name_len: usize,
+    variable_type: *const u8,
+    variable_type_len: usize,
+    value: *const u8,
+    value_len: usize,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        // SAFETY: The caller guarantees each pointer is readable for its length
+        // and each slice is valid UTF-8.
+        let name = unsafe { borrowed_utf8(name, name_len, "name") };
+        let name = match name {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        // SAFETY: Same caller contract as above.
+        let variable_type =
+            unsafe { borrowed_utf8(variable_type, variable_type_len, "variable_type") };
+        let variable_type = match variable_type {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        // SAFETY: Same caller contract as above.
+        let value = unsafe { borrowed_utf8(value, value_len, "value") };
+        let value = match value {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        let variable_type = match ParameterType::from_semantic_name(variable_type) {
+            Ok(value) => value,
+            Err(error) => return status_from_engine_error(&error),
+        };
+
+        // SAFETY: `document` is a live handle and is not released concurrently.
+        let document = unsafe { &mut *document };
+        let declarations = match &mut document.inner {
+            XoscFragment::VariableDeclarations(declarations) => declarations,
+            XoscFragment::FileHeader(_) | XoscFragment::ParameterDeclarations(_) => {
+                return invalid_argument("document is not a VariableDeclarations document");
+            }
+        };
+        declarations.add_variable(Variable::new(name, variable_type, value));
         document.warnings.borrow_mut().clear();
         SgStatus::Ok
     }));
@@ -257,6 +348,21 @@ pub unsafe extern "C" fn sg_document_serialize_xml(
                         )
                     }
                     Ok(None) => (String::new(), Vec::new()),
+                    Err(error) => return status_from_engine_error(&error),
+                }
+            }
+            XoscFragment::VariableDeclarations(declarations) => {
+                match declarations.to_xml(document.version) {
+                    Ok(rendered) => {
+                        let (xml, warnings) = rendered.into_parts();
+                        (
+                            xml,
+                            warnings
+                                .iter()
+                                .map(|warning| warning.message().as_bytes().to_vec())
+                                .collect(),
+                        )
+                    }
                     Err(error) => return status_from_engine_error(&error),
                 }
             }
@@ -423,7 +529,8 @@ unsafe fn parse_document_with_profile(
             Ok(fragment) => {
                 let version = match &fragment {
                     XoscFragment::FileHeader(header) => header.version(),
-                    XoscFragment::ParameterDeclarations(_) => OpenScenarioVersion::latest(),
+                    XoscFragment::ParameterDeclarations(_)
+                    | XoscFragment::VariableDeclarations(_) => OpenScenarioVersion::latest(),
                 };
                 let document = Box::into_raw(Box::new(SgDocument {
                     inner: fragment,
@@ -520,8 +627,8 @@ mod tests {
     );
 
     #[test]
-    fn reports_v1_1_abi_version() {
-        assert_eq!(sg_abi_version(), (1 << 16) | 1);
+    fn reports_v1_2_abi_version() {
+        assert_eq!(sg_abi_version(), (1 << 16) | 2);
     }
 
     #[test]
@@ -632,6 +739,72 @@ mod tests {
                 "was deprecated in V1.1 and replaced with: int"
             )
         );
+
+        unsafe {
+            sg_bytes_free(&mut bytes);
+            sg_document_release(document);
+        }
+    }
+
+    #[test]
+    fn creates_variable_declarations_and_exposes_deprecation_warning() {
+        let mut document = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_document_new_variable_declarations(&mut document) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_document_set_version(document, 1, 2) },
+            SgStatus::Ok
+        );
+        let name = b"v_bool";
+        let variable_type = b"boolean";
+        let value = b"True";
+        assert_eq!(
+            unsafe {
+                sg_document_add_variable_declaration(
+                    document,
+                    name.as_ptr(),
+                    name.len(),
+                    variable_type.as_ptr(),
+                    variable_type.len(),
+                    value.as_ptr(),
+                    value.len(),
+                )
+            },
+            SgStatus::Ok
+        );
+        let legacy_name = b"v_legacy";
+        let legacy_type = b"integer";
+        let legacy_value = b"7";
+        assert_eq!(
+            unsafe {
+                sg_document_add_variable_declaration(
+                    document,
+                    legacy_name.as_ptr(),
+                    legacy_name.len(),
+                    legacy_type.as_ptr(),
+                    legacy_type.len(),
+                    legacy_value.as_ptr(),
+                    legacy_value.len(),
+                )
+            },
+            SgStatus::Ok
+        );
+
+        let mut bytes = SgBytes {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(document, &mut bytes) },
+            SgStatus::Ok
+        );
+        let serialized = unsafe { std::slice::from_raw_parts(bytes.data, bytes.len) };
+        let serialized = std::str::from_utf8(serialized).unwrap();
+        assert!(serialized.contains("value=\"True\""));
+        assert!(serialized.contains("variableType=\"integer\""));
+        assert_eq!(unsafe { sg_document_warning_count(document) }, 1);
 
         unsafe {
             sg_bytes_free(&mut bytes);

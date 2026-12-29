@@ -13,6 +13,7 @@ use sg_engine::{CompatibilityProfile, Error, ErrorCode, ErrorDetail};
 
 mod state;
 mod xosc_parameters;
+mod xosc_variables;
 
 create_exception!(
     sg_python,
@@ -316,6 +317,8 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<xosc_parameters::PyValueConstraintGroup>()?;
     module.add_class::<xosc_parameters::PyParameter>()?;
     module.add_class::<xosc_parameters::PyParameterDeclarations>()?;
+    module.add_class::<xosc_variables::PyVariable>()?;
+    module.add_class::<xosc_variables::PyVariableDeclarations>()?;
     module.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),
@@ -332,6 +335,8 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     xosc.add_class::<xosc_parameters::PyValueConstraintGroup>()?;
     xosc.add_class::<xosc_parameters::PyParameter>()?;
     xosc.add_class::<xosc_parameters::PyParameterDeclarations>()?;
+    xosc.add_class::<xosc_variables::PyVariable>()?;
+    xosc.add_class::<xosc_variables::PyVariableDeclarations>()?;
     xosc.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),

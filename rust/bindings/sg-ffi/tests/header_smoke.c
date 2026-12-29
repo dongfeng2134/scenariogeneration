@@ -51,5 +51,34 @@ int main(void) {
     }
     sg_bytes_free(&bytes);
     sg_document_release(parameters);
+
+    sg_document *variables = NULL;
+    if (sg_document_new_variable_declarations(&variables) != SG_STATUS_OK) {
+        return 8;
+    }
+    if (sg_document_set_version(variables, 1, 2) != SG_STATUS_OK) {
+        sg_document_release(variables);
+        return 9;
+    }
+    const uint8_t variable_name[] = "v";
+    const uint8_t variable_type[] = "boolean";
+    const uint8_t variable_value[] = "True";
+    if (sg_document_add_variable_declaration(
+            variables,
+            variable_name,
+            sizeof(variable_name) - 1,
+            variable_type,
+            sizeof(variable_type) - 1,
+            variable_value,
+            sizeof(variable_value) - 1) != SG_STATUS_OK) {
+        sg_document_release(variables);
+        return 10;
+    }
+    if (sg_document_serialize_xml(variables, &bytes) != SG_STATUS_OK) {
+        sg_document_release(variables);
+        return 11;
+    }
+    sg_bytes_free(&bytes);
+    sg_document_release(variables);
     return 0;
 }

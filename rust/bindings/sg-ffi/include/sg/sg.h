@@ -63,6 +63,18 @@ sg_status sg_document_add_parameter_declaration(
     const uint8_t *value,
     size_t value_len);
 
+sg_status sg_document_new_variable_declarations(
+    sg_document **out_document);
+
+sg_status sg_document_add_variable_declaration(
+    sg_document *document,
+    const uint8_t *name,
+    size_t name_len,
+    const uint8_t *variable_type,
+    size_t variable_type_len,
+    const uint8_t *value,
+    size_t value_len);
+
 sg_status sg_document_serialize_xml(
     const sg_document *document,
     sg_bytes *out_bytes);
