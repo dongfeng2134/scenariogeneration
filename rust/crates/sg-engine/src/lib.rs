@@ -4,6 +4,7 @@
 
 pub mod compatibility;
 pub mod error;
+pub mod xodr;
 pub mod xosc;
 
 pub use compatibility::CompatibilityProfile;

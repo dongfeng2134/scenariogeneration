@@ -156,6 +156,11 @@ Catalog/RoadNetwork first, then Storyboard/Action/Trigger/Position classes.
   `rust/crates/sg-engine/src/xosc/storyboard/`,
   `rust/crates/sg-engine/src/xosc/scenario/`,
   `rust/bindings/sg-python/src/xosc_storyboard.rs`.
+- `xosc-utilities`: Environment, weather, color, animation, traffic-area,
+  monitor, catalog-file and remaining utility models. Owned paths:
+  `rust/crates/sg-engine/src/xosc/utilities/`,
+  `rust/bindings/sg-python/src/xosc_utilities.rs`,
+  `rust/crates/sg-engine/tests/utilities.rs`.
 - `xodr-core`: OpenDRIVE geometry, roads, lanes, links, elevation, signals,
   junctions, utility helpers and generators. Owned paths:
   `rust/crates/sg-engine/src/xodr/`,
