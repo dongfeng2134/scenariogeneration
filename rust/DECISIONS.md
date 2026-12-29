@@ -43,7 +43,7 @@ Consequences: New core operations have no process-global mutable version.
 
 ## ADR-004: Preserve legacy behavior until a change is approved
 
-Status: accepted (2026-12-29)
+Status: superseded by ADR-005 (2026-12-29)
 
 Context: The existing `FileHeader.parse` reads `revMinor`, ignores `revMajor`
 and `date`, does not retain a generated `License` or `Properties` child, and
@@ -57,3 +57,17 @@ an explicit user decision and a separate behavior record.
 
 Consequences: The core remains behaviorally comparable now. A future ADR can
 add a corrected parsing profile without changing the three front doors.
+
+## ADR-005: Correct FileHeader parsing behind an explicit profile
+
+Status: accepted (2026-12-29)
+
+Context: The user approved correcting the data-loss defect documented in
+ADR-004 while retaining a way for callers to opt into historical behavior.
+
+Decision: Add `CompatibilityProfile`. `Current`, the default, parses and
+retains `revMajor`, `date`, `License`, and `Properties`. `LegacyPython016`
+preserves the previous lossy behavior.
+
+Consequences: The default Rust, C ABI, and Python behavior fixes the defect.
+Compatibility tests exercise both profiles against recorded behavior.

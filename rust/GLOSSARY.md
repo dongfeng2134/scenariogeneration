@@ -9,5 +9,16 @@
 - **Properties**: Ordered name/value pairs and property file references.
   Rust types: `sg_engine::xosc::Properties` and
   `sg_engine::xosc::Property`.
+- **CompatibilityProfile**: Engine-selected behavior profile. `Current` uses
+  corrected semantics; `LegacyPython016` reproduces historical Python behavior.
+- **ParameterType**: Version-aware OpenSCENARIO parameter type, including the
+  `integer` to `int` transition at V1.2 and deprecation warning.
+- **Rule**: Version-aware comparison operator used by `ValueConstraint`.
+- **ValueConstraint**: One comparison rule/value pair for a parameter.
+- **ValueConstraintGroup**: A non-empty group of `ValueConstraint` entries,
+  introduced in OpenSCENARIO 1.1.
+- **Parameter**: A named, typed parameter declaration with optional constraint
+  groups.
+- **ParameterDeclarations**: Ordered collection of `Parameter` declarations.
 - **Document handle**: An opaque C ABI handle owning one engine document. It is
   released through the matching `sg_document_release` function.

@@ -10,6 +10,15 @@ pub enum ErrorCode {
     MissingAttribute,
     InvalidAttribute,
     VersionFeature,
+    InvalidEnum,
+    Validation,
+}
+
+/// Optional structured context consumed by language bindings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErrorDetail {
+    MissingAttribute { name: String },
+    InvalidEnum { enum_name: String, value: String },
 }
 
 /// Engine error with a structured code and actionable message.
@@ -17,6 +26,7 @@ pub enum ErrorCode {
 pub struct Error {
     code: ErrorCode,
     message: String,
+    detail: Option<ErrorDetail>,
 }
 
 impl Error {
@@ -24,6 +34,7 @@ impl Error {
         Self {
             code,
             message: message.into(),
+            detail: None,
         }
     }
 
@@ -32,10 +43,14 @@ impl Error {
     }
 
     pub(crate) fn missing_attribute(name: &str) -> Self {
-        Self::new(
+        let mut error = Self::new(
             ErrorCode::MissingAttribute,
             format!("required XML attribute `{name}` is missing"),
-        )
+        );
+        error.detail = Some(ErrorDetail::MissingAttribute {
+            name: name.to_owned(),
+        });
+        error
     }
 
     pub(crate) fn invalid_attribute(name: &str, value: &str, expected: &str) -> Self {
@@ -45,12 +60,32 @@ impl Error {
         )
     }
 
+    pub(crate) fn invalid_enum(enum_name: &str, value: &str) -> Self {
+        let mut error = Self::new(
+            ErrorCode::InvalidEnum,
+            format!("`{value}` is not a valid {enum_name} value"),
+        );
+        error.detail = Some(ErrorDetail::InvalidEnum {
+            enum_name: enum_name.to_owned(),
+            value: value.to_owned(),
+        });
+        error
+    }
+
+    pub(crate) fn validation(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::Validation, message)
+    }
+
     pub fn code(&self) -> ErrorCode {
         self.code
     }
 
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    pub fn detail(&self) -> Option<&ErrorDetail> {
+        self.detail.as_ref()
     }
 }
 

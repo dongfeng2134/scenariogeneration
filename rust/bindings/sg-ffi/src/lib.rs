@@ -7,11 +7,14 @@ use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::str;
 
-use sg_engine::xosc::FileHeader;
-use sg_engine::{Error, ErrorCode};
+use sg_engine::xosc::{
+    OpenScenarioVersion, Parameter, ParameterDeclarations, ParameterType, XoscFragment,
+    parse_xml_fragment,
+};
+use sg_engine::{CompatibilityProfile, Error, ErrorCode};
 
 /// Packed ABI version: major in the high 16 bits, minor in the low 16 bits.
-pub const SG_ABI_VERSION: u32 = 1 << 16;
+pub const SG_ABI_VERSION: u32 = (1 << 16) | 1;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +26,15 @@ pub enum SgStatus {
     InvalidAttribute = 4,
     VersionFeature = 5,
     Internal = 6,
+    InvalidEnum = 7,
+    Validation = 8,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SgCompatibilityProfile {
+    Current = 0,
+    LegacyPython016 = 1,
 }
 
 #[repr(C)]
@@ -34,7 +46,9 @@ pub struct SgBytes {
 /// Opaque document handle owned by the C caller until
 /// [`sg_document_release`] is called.
 pub struct SgDocument {
-    inner: FileHeader,
+    inner: XoscFragment,
+    version: OpenScenarioVersion,
+    warnings: RefCell<Vec<Vec<u8>>>,
 }
 
 thread_local! {
@@ -46,7 +60,8 @@ pub extern "C" fn sg_abi_version() -> u32 {
     SG_ABI_VERSION
 }
 
-/// Parse an OpenSCENARIO FileHeader document.
+/// Parse an XOSC FileHeader or ParameterDeclarations element with the current
+/// compatibility profile.
 ///
 /// # Safety
 ///
@@ -58,40 +73,153 @@ pub unsafe extern "C" fn sg_document_parse_xml(
     len: usize,
     out_document: *mut *mut SgDocument,
 ) -> SgStatus {
+    // SAFETY: The caller contract is the same as this function's contract.
+    unsafe { parse_document_with_profile(data, len, out_document, CompatibilityProfile::Current) }
+}
+
+/// Parse an XOSC element with an explicit compatibility profile.
+///
+/// # Safety
+///
+/// `data` must point to `len` readable bytes for this call, and `out_document`
+/// must be valid writable storage for one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_parse_xml_with_profile(
+    data: *const u8,
+    len: usize,
+    profile: SgCompatibilityProfile,
+    out_document: *mut *mut SgDocument,
+) -> SgStatus {
+    let profile = match profile {
+        SgCompatibilityProfile::Current => CompatibilityProfile::Current,
+        SgCompatibilityProfile::LegacyPython016 => CompatibilityProfile::LegacyPython016,
+    };
+    // SAFETY: The caller contract is the same as this function's contract.
+    unsafe { parse_document_with_profile(data, len, out_document, profile) }
+}
+
+/// Create an empty ParameterDeclarations document at OpenSCENARIO 1.4.
+///
+/// # Safety
+///
+/// `out_document` must be valid writable storage for one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_new_parameter_declarations(
+    out_document: *mut *mut SgDocument,
+) -> SgStatus {
     clear_last_error();
     let result = catch_unwind(AssertUnwindSafe(|| {
-        if data.is_null() || out_document.is_null() || len == 0 {
-            return invalid_argument("data, a non-zero length, and out_document are required");
+        if out_document.is_null() {
+            return invalid_argument("out_document is required");
         }
+        let document = Box::into_raw(Box::new(SgDocument {
+            inner: XoscFragment::ParameterDeclarations(ParameterDeclarations::new()),
+            version: OpenScenarioVersion::latest(),
+            warnings: RefCell::new(Vec::new()),
+        }));
+        // SAFETY: `out_document` is non-null and is writable for one pointer.
+        unsafe {
+            out_document.write(document);
+        }
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
 
-        // SAFETY: The caller guarantees that `data` is readable for `len` bytes
-        // for the duration of this call.
-        let bytes = unsafe { std::slice::from_raw_parts(data, len) };
-        let xml = match str::from_utf8(bytes) {
-            Ok(xml) => xml,
-            Err(error) => {
-                return invalid_argument(format!("XML input is not valid UTF-8: {error}"));
-            }
+/// Set the OpenSCENARIO version used by the document.
+///
+/// # Safety
+///
+/// `document` must be a live handle returned by this library and must not be
+/// released concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_set_version(
+    document: *mut SgDocument,
+    major: i32,
+    minor: i32,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        // SAFETY: `document` is a live handle and is not released concurrently.
+        let document = unsafe { &mut *document };
+        let version = OpenScenarioVersion::new(major, minor);
+        match &mut document.inner {
+            XoscFragment::FileHeader(header) => header.set_version(version),
+            XoscFragment::ParameterDeclarations(_) => document.version = version,
+        }
+        document.warnings.borrow_mut().clear();
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Add a parameter declaration to a ParameterDeclarations document.
+///
+/// # Safety
+///
+/// `document` must be a live mutable handle. Each non-empty byte slice must
+/// remain readable for the duration of this call and contain UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_add_parameter_declaration(
+    document: *mut SgDocument,
+    name: *const u8,
+    name_len: usize,
+    parameter_type: *const u8,
+    parameter_type_len: usize,
+    value: *const u8,
+    value_len: usize,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        // SAFETY: The caller guarantees each pointer is readable for its length
+        // and each slice is valid UTF-8.
+        let name = unsafe { borrowed_utf8(name, name_len, "name") };
+        let name = match name {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        // SAFETY: Same caller contract as above.
+        let parameter_type =
+            unsafe { borrowed_utf8(parameter_type, parameter_type_len, "parameter_type") };
+        let parameter_type = match parameter_type {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        // SAFETY: Same caller contract as above.
+        let value = unsafe { borrowed_utf8(value, value_len, "value") };
+        let value = match value {
+            Ok(value) => value,
+            Err(message) => return invalid_argument(message),
+        };
+        let parameter_type = match ParameterType::from_semantic_name(parameter_type) {
+            Ok(value) => value,
+            Err(error) => return status_from_engine_error(&error),
         };
 
-        match FileHeader::parse_xml(xml) {
-            Ok(header) => {
-                let document = Box::into_raw(Box::new(SgDocument { inner: header }));
-                // SAFETY: `out_document` was checked for null above and the
-                // caller guarantees it is writable for one pointer.
-                unsafe {
-                    out_document.write(document);
-                }
-                SgStatus::Ok
+        // SAFETY: `document` is a live handle and is not released concurrently.
+        let document = unsafe { &mut *document };
+        let declarations = match &mut document.inner {
+            XoscFragment::ParameterDeclarations(declarations) => declarations,
+            XoscFragment::FileHeader(_) => {
+                return invalid_argument("document is not a ParameterDeclarations document");
             }
-            Err(error) => status_from_engine_error(&error),
-        }
+        };
+        declarations.add_parameter(Parameter::new(name, parameter_type, value));
+        document.warnings.borrow_mut().clear();
+        SgStatus::Ok
     }));
-
     result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
 }
 
 /// Serialize a document to XML.
+///
+/// An empty ParameterDeclarations document succeeds with an empty byte buffer.
 ///
 /// # Safety
 ///
@@ -108,24 +236,96 @@ pub unsafe extern "C" fn sg_document_serialize_xml(
             return invalid_argument("document and out_bytes are required");
         }
 
-        // SAFETY: `document` is a live handle created by this library; the C
-        // caller must not release it concurrently with this call.
+        // SAFETY: `document` is a live handle; the C caller must not mutate or
+        // release it concurrently with this call.
         let document = unsafe { &*document };
-        match document.inner.to_xml() {
-            Ok(xml) => {
-                let buffer = into_sg_bytes(xml.into_bytes());
-                // SAFETY: `out_bytes` was checked for null and is writable for
-                // one `SgBytes` value by the caller contract.
-                unsafe {
-                    out_bytes.write(buffer);
+        let (xml, warnings) = match &document.inner {
+            XoscFragment::FileHeader(header) => match header.to_xml() {
+                Ok(xml) => (xml, Vec::new()),
+                Err(error) => return status_from_engine_error(&error),
+            },
+            XoscFragment::ParameterDeclarations(declarations) => {
+                match declarations.to_xml(document.version) {
+                    Ok(Some(rendered)) => {
+                        let (xml, warnings) = rendered.into_parts();
+                        (
+                            xml,
+                            warnings
+                                .iter()
+                                .map(|warning| warning.message().as_bytes().to_vec())
+                                .collect(),
+                        )
+                    }
+                    Ok(None) => (String::new(), Vec::new()),
+                    Err(error) => return status_from_engine_error(&error),
                 }
-                SgStatus::Ok
             }
-            Err(error) => status_from_engine_error(&error),
+        };
+        *document.warnings.borrow_mut() = warnings;
+        let buffer = into_sg_bytes(xml.into_bytes());
+        // SAFETY: `out_bytes` was checked for null and is writable for one
+        // `SgBytes` value by the caller contract.
+        unsafe {
+            out_bytes.write(buffer);
         }
+        SgStatus::Ok
     }));
 
     result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Return the number of warnings produced by the last serialization.
+///
+/// # Safety
+///
+/// `document` must be null or a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_warning_count(document: *const SgDocument) -> usize {
+    if document.is_null() {
+        return 0;
+    }
+    // SAFETY: `document` was checked for null and is a live handle.
+    let document = unsafe { &*document };
+    document.warnings.borrow().len()
+}
+
+/// Return a borrowed warning message from the last serialization.
+///
+/// The returned pointer is valid until the next mutating or serializing call on
+/// the document, or until the document is released.
+///
+/// # Safety
+///
+/// `document` must be a live handle. `len` must be null or writable for one
+/// `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_document_warning_message(
+    document: *const SgDocument,
+    index: usize,
+    len: *mut usize,
+) -> *const u8 {
+    if !len.is_null() {
+        // SAFETY: The caller guarantees `len` is writable for one usize.
+        unsafe {
+            len.write(0);
+        }
+    }
+    if document.is_null() {
+        return b"".as_ptr();
+    }
+    // SAFETY: `document` was checked for null and is a live handle.
+    let document = unsafe { &*document };
+    let warnings = document.warnings.borrow();
+    let Some(message) = warnings.get(index) else {
+        return b"".as_ptr();
+    };
+    if !len.is_null() {
+        // SAFETY: The caller guarantees `len` is writable for one usize.
+        unsafe {
+            len.write(message.len());
+        }
+    }
+    message.as_ptr()
 }
 
 /// Release a document handle.
@@ -198,6 +398,69 @@ pub unsafe extern "C" fn sg_last_error_message(len: *mut usize) -> *const u8 {
     })
 }
 
+unsafe fn parse_document_with_profile(
+    data: *const u8,
+    len: usize,
+    out_document: *mut *mut SgDocument,
+    profile: CompatibilityProfile,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if data.is_null() || out_document.is_null() || len == 0 {
+            return invalid_argument("data, a non-zero length, and out_document are required");
+        }
+
+        // SAFETY: The caller guarantees `data` is readable for `len` bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+        let xml = match str::from_utf8(bytes) {
+            Ok(xml) => xml,
+            Err(error) => {
+                return invalid_argument(format!("XML input is not valid UTF-8: {error}"));
+            }
+        };
+
+        match parse_xml_fragment(xml, profile) {
+            Ok(fragment) => {
+                let version = match &fragment {
+                    XoscFragment::FileHeader(header) => header.version(),
+                    XoscFragment::ParameterDeclarations(_) => OpenScenarioVersion::latest(),
+                };
+                let document = Box::into_raw(Box::new(SgDocument {
+                    inner: fragment,
+                    version,
+                    warnings: RefCell::new(Vec::new()),
+                }));
+                // SAFETY: `out_document` is non-null and writable for one pointer.
+                unsafe {
+                    out_document.write(document);
+                }
+                SgStatus::Ok
+            }
+            Err(error) => status_from_engine_error(&error),
+        }
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+unsafe fn borrowed_utf8<'a>(
+    data: *const u8,
+    len: usize,
+    field_name: &str,
+) -> Result<&'a str, String> {
+    if len == 0 {
+        return Ok("");
+    }
+    if data.is_null() {
+        return Err(format!(
+            "{field_name} pointer is null while length is non-zero"
+        ));
+    }
+    // SAFETY: The caller guarantees `data` is readable for `len` bytes for the
+    // duration of the enclosing FFI call.
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    str::from_utf8(bytes).map_err(|error| format!("{field_name} is not valid UTF-8: {error}"))
+}
+
 fn into_sg_bytes(bytes: Vec<u8>) -> SgBytes {
     if bytes.is_empty() {
         return SgBytes {
@@ -219,6 +482,8 @@ fn status_from_engine_error(error: &Error) -> SgStatus {
         ErrorCode::MissingAttribute => SgStatus::MissingAttribute,
         ErrorCode::InvalidAttribute => SgStatus::InvalidAttribute,
         ErrorCode::VersionFeature => SgStatus::VersionFeature,
+        ErrorCode::InvalidEnum => SgStatus::InvalidEnum,
+        ErrorCode::Validation => SgStatus::Validation,
     }
 }
 
@@ -255,12 +520,12 @@ mod tests {
     );
 
     #[test]
-    fn reports_v1_abi_version() {
-        assert_eq!(sg_abi_version(), (1 << 16));
+    fn reports_v1_1_abi_version() {
+        assert_eq!(sg_abi_version(), (1 << 16) | 1);
     }
 
     #[test]
-    fn parses_and_serializes_through_the_document_handle() {
+    fn parses_and_serializes_file_header_through_the_document_handle() {
         let mut document = std::ptr::null_mut();
         let status = unsafe { sg_document_parse_xml(XML.as_ptr(), XML.len(), &mut document) };
         assert_eq!(status, SgStatus::Ok);
@@ -273,12 +538,100 @@ mod tests {
         let status = unsafe { sg_document_serialize_xml(document, &mut bytes) };
         assert_eq!(status, SgStatus::Ok);
         let serialized = unsafe { std::slice::from_raw_parts(bytes.data, bytes.len) };
+        assert_eq!(std::str::from_utf8(serialized).unwrap(), XML);
+
+        unsafe {
+            sg_bytes_free(&mut bytes);
+            sg_document_release(document);
+        }
+    }
+
+    #[test]
+    fn supports_the_legacy_parser_profile() {
+        let mut document = std::ptr::null_mut();
+        let status = unsafe {
+            sg_document_parse_xml_with_profile(
+                XML.as_ptr(),
+                XML.len(),
+                SgCompatibilityProfile::LegacyPython016,
+                &mut document,
+            )
+        };
+        assert_eq!(status, SgStatus::Ok);
+
+        let mut bytes = SgBytes {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(document, &mut bytes) },
+            SgStatus::Ok
+        );
+        let serialized = unsafe { std::slice::from_raw_parts(bytes.data, bytes.len) };
         let serialized = std::str::from_utf8(serialized).unwrap();
-        assert!(serialized.starts_with(concat!(
-            "<FileHeader description=\"License\" author=\"Ada\" revMajor=\"1\" ",
-            "revMinor=\"1\" date=\""
-        )));
-        assert!(serialized.ends_with("\"></FileHeader>"));
+        assert!(!serialized.contains("<License"));
+
+        unsafe {
+            sg_bytes_free(&mut bytes);
+            sg_document_release(document);
+        }
+    }
+
+    #[test]
+    fn creates_parameter_declarations_and_exposes_deprecation_warning() {
+        let mut document = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_document_new_parameter_declarations(&mut document) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_document_set_version(document, 1, 2) },
+            SgStatus::Ok
+        );
+        let name = b"legacy";
+        let parameter_type = b"integer";
+        let value = b"1";
+        assert_eq!(
+            unsafe {
+                sg_document_add_parameter_declaration(
+                    document,
+                    name.as_ptr(),
+                    name.len(),
+                    parameter_type.as_ptr(),
+                    parameter_type.len(),
+                    value.as_ptr(),
+                    value.len(),
+                )
+            },
+            SgStatus::Ok
+        );
+
+        let mut bytes = SgBytes {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(document, &mut bytes) },
+            SgStatus::Ok
+        );
+        let serialized = unsafe { std::slice::from_raw_parts(bytes.data, bytes.len) };
+        assert!(
+            std::str::from_utf8(serialized)
+                .unwrap()
+                .contains("parameterType=\"integer\"")
+        );
+        assert_eq!(unsafe { sg_document_warning_count(document) }, 1);
+
+        let mut warning_len = 0;
+        let warning = unsafe { sg_document_warning_message(document, 0, &mut warning_len) };
+        let warning = unsafe { std::slice::from_raw_parts(warning, warning_len) };
+        assert_eq!(
+            std::str::from_utf8(warning).unwrap(),
+            concat!(
+                "ParameterType.integer is not part of OpenSCENARIO V1.2, ",
+                "was deprecated in V1.1 and replaced with: int"
+            )
+        );
 
         unsafe {
             sg_bytes_free(&mut bytes);

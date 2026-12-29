@@ -9,7 +9,10 @@ use pyo3::exceptions::{PyException, PyKeyError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyModule};
 use sg_engine::xosc::{FileHeader, License, OpenScenarioVersion, Properties};
-use sg_engine::{Error, ErrorCode};
+use sg_engine::{CompatibilityProfile, Error, ErrorCode, ErrorDetail};
+
+mod state;
+mod xosc_parameters;
 
 create_exception!(
     sg_python,
@@ -60,6 +63,11 @@ impl PyLicense {
     }
 
     fn get_element<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        if state::current_version() == OpenScenarioVersion::new(1, 0) {
+            return Err(OpenSCENARIOVersionError::new_err(
+                "License was introduced in OpenSCENARIO V1.1",
+            ));
+        }
         let xml = self.inner.to_xml().map_err(map_engine_error)?;
         xml_to_element(py, &xml)
     }
@@ -127,7 +135,7 @@ impl PyProperties {
     fn get_element<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
         match self
             .inner
-            .to_xml(OpenScenarioVersion::latest())
+            .to_xml(state::current_version())
             .map_err(map_engine_error)?
         {
             Some(xml) => Ok(Some(xml_to_element(py, &xml)?)),
@@ -175,6 +183,7 @@ impl PyFileHeader {
         creation_date: Option<&Bound<'_, PyAny>>,
         properties: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
+        state::set_version(1, revMinor);
         let mut header =
             FileHeader::new(author, description, OpenScenarioVersion::new(1, revMinor));
 
@@ -202,23 +211,40 @@ impl PyFileHeader {
     }
 
     #[staticmethod]
-    fn parse(element: &Bound<'_, PyAny>) -> PyResult<Self> {
+    #[pyo3(signature = (element, compatibility="current"))]
+    fn parse(element: &Bound<'_, PyAny>, compatibility: &str) -> PyResult<Self> {
         let xml = element_to_xml(element)?;
-        FileHeader::parse_xml(&xml)
-            .map(|inner| Self { inner })
+        let profile = match compatibility {
+            "current" => CompatibilityProfile::Current,
+            "legacy" | "legacy_python_0_16" => CompatibilityProfile::LegacyPython016,
+            value => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown compatibility profile `{value}`"
+                )));
+            }
+        };
+        FileHeader::parse_xml_with_profile(&xml, profile)
+            .map(|inner| {
+                state::set_version(inner.version().major(), inner.version().minor());
+                Self { inner }
+            })
             .map_err(map_engine_error)
     }
 
     fn get_attributes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let mut header = self.inner.clone();
+        header.set_version(state::current_version());
         let attributes = PyDict::new(py);
-        for (name, value) in self.inner.attributes() {
+        for (name, value) in header.attributes() {
             attributes.set_item(name, value)?;
         }
         Ok(attributes)
     }
 
     fn get_element<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let xml = self.inner.to_xml().map_err(map_engine_error)?;
+        let mut header = self.inner.clone();
+        header.set_version(state::current_version());
+        let xml = header.to_xml().map_err(map_engine_error)?;
         xml_to_element(py, &xml)
     }
 
@@ -228,7 +254,6 @@ impl PyFileHeader {
             .map(|other| {
                 self.inner.author() == other.inner.author()
                     && self.inner.description() == other.inner.description()
-                    && self.inner.version().minor() == other.inner.version().minor()
                     && self.inner.properties() == other.inner.properties()
             })
             .unwrap_or(false)
@@ -245,12 +270,12 @@ impl PyFileHeader {
     }
 }
 
-fn xml_to_element<'py>(py: Python<'py>, xml: &str) -> PyResult<Bound<'py, PyAny>> {
+pub(crate) fn xml_to_element<'py>(py: Python<'py>, xml: &str) -> PyResult<Bound<'py, PyAny>> {
     py.import("xml.etree.ElementTree")?
         .call_method1("fromstring", (xml,))
 }
 
-fn element_to_xml(element: &Bound<'_, PyAny>) -> PyResult<String> {
+pub(crate) fn element_to_xml(element: &Bound<'_, PyAny>) -> PyResult<String> {
     element
         .py()
         .import("xml.etree.ElementTree")?
@@ -258,12 +283,24 @@ fn element_to_xml(element: &Bound<'_, PyAny>) -> PyResult<String> {
         .extract()
 }
 
-fn map_engine_error(error: Error) -> PyErr {
+pub(crate) fn map_engine_error(error: Error) -> PyErr {
     let message = error.message().to_owned();
     match error.code() {
         ErrorCode::VersionFeature => OpenSCENARIOVersionError::new_err(message),
-        ErrorCode::MissingAttribute => PyKeyError::new_err(message),
-        ErrorCode::Xml | ErrorCode::InvalidAttribute => PyValueError::new_err(message),
+        ErrorCode::MissingAttribute => match error.detail() {
+            Some(ErrorDetail::MissingAttribute { name }) => PyKeyError::new_err(name.clone()),
+            _ => PyKeyError::new_err(message),
+        },
+        ErrorCode::InvalidEnum => match error.detail() {
+            Some(ErrorDetail::InvalidEnum { enum_name, value }) => PyValueError::new_err(format!(
+                "{value} is not a valid string input for Enumeration type \
+                 <class 'scenariogeneration.xosc.enumerations.{enum_name}'>"
+            )),
+            _ => PyValueError::new_err(message),
+        },
+        ErrorCode::Xml | ErrorCode::InvalidAttribute | ErrorCode::Validation => {
+            PyValueError::new_err(message)
+        }
     }
 }
 
@@ -272,6 +309,13 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyFileHeader>()?;
     module.add_class::<PyLicense>()?;
     module.add_class::<PyProperties>()?;
+    module.add_class::<xosc_parameters::PyVersionBase>()?;
+    module.add_class::<xosc_parameters::PyParameterType>()?;
+    module.add_class::<xosc_parameters::PyRule>()?;
+    module.add_class::<xosc_parameters::PyValueConstraint>()?;
+    module.add_class::<xosc_parameters::PyValueConstraintGroup>()?;
+    module.add_class::<xosc_parameters::PyParameter>()?;
+    module.add_class::<xosc_parameters::PyParameterDeclarations>()?;
     module.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),
@@ -281,6 +325,13 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     xosc.add_class::<PyFileHeader>()?;
     xosc.add_class::<PyLicense>()?;
     xosc.add_class::<PyProperties>()?;
+    xosc.add_class::<xosc_parameters::PyVersionBase>()?;
+    xosc.add_class::<xosc_parameters::PyParameterType>()?;
+    xosc.add_class::<xosc_parameters::PyRule>()?;
+    xosc.add_class::<xosc_parameters::PyValueConstraint>()?;
+    xosc.add_class::<xosc_parameters::PyValueConstraintGroup>()?;
+    xosc.add_class::<xosc_parameters::PyParameter>()?;
+    xosc.add_class::<xosc_parameters::PyParameterDeclarations>()?;
     xosc.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),

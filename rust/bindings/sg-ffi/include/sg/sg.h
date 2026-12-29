@@ -15,8 +15,15 @@ typedef enum sg_status {
     SG_STATUS_MISSING_ATTRIBUTE = 3,
     SG_STATUS_INVALID_ATTRIBUTE = 4,
     SG_STATUS_VERSION_FEATURE = 5,
-    SG_STATUS_INTERNAL = 6
+    SG_STATUS_INTERNAL = 6,
+    SG_STATUS_INVALID_ENUM = 7,
+    SG_STATUS_VALIDATION = 8
 } sg_status;
+
+typedef enum sg_compatibility_profile {
+    SG_COMPATIBILITY_CURRENT = 0,
+    SG_COMPATIBILITY_LEGACY_PYTHON_0_16 = 1
+} sg_compatibility_profile;
 
 typedef struct sg_document sg_document;
 
@@ -33,9 +40,43 @@ sg_status sg_document_parse_xml(
     size_t len,
     sg_document **out_document);
 
+sg_status sg_document_parse_xml_with_profile(
+    const uint8_t *data,
+    size_t len,
+    sg_compatibility_profile profile,
+    sg_document **out_document);
+
+sg_status sg_document_new_parameter_declarations(
+    sg_document **out_document);
+
+sg_status sg_document_set_version(
+    sg_document *document,
+    int32_t major,
+    int32_t minor);
+
+sg_status sg_document_add_parameter_declaration(
+    sg_document *document,
+    const uint8_t *name,
+    size_t name_len,
+    const uint8_t *parameter_type,
+    size_t parameter_type_len,
+    const uint8_t *value,
+    size_t value_len);
+
 sg_status sg_document_serialize_xml(
     const sg_document *document,
     sg_bytes *out_bytes);
+
+/*
+ * Warnings belong to the document and are replaced by the next serialization
+ * or mutation. Message views are borrowed and must not be freed.
+ */
+size_t sg_document_warning_count(const sg_document *document);
+
+const uint8_t *sg_document_warning_message(
+    const sg_document *document,
+    size_t index,
+    size_t *len);
 
 void sg_document_release(sg_document *document);
 void sg_bytes_free(sg_bytes *bytes);

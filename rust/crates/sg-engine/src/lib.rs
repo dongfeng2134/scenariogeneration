@@ -2,7 +2,9 @@
 
 //! Pure Rust domain engine shared by the native, Python, and C ABI front doors.
 
+pub mod compatibility;
 pub mod error;
 pub mod xosc;
 
-pub use error::{Error, ErrorCode};
+pub use compatibility::CompatibilityProfile;
+pub use error::{Error, ErrorCode, ErrorDetail};

@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import pathlib
 import sys
+import warnings
 import xml.etree.ElementTree as ET
 
 
@@ -84,6 +85,10 @@ assert ET.tostring(with_properties.get_element(), encoding="unicode") == (
     '<File filepath="defs.xml" />'
     "</Properties></FileHeader>"
 )
+assert ET.tostring(xosc.Properties().get_element(), encoding="unicode") == (
+    "<Properties />"
+)
+xosc.VersionBase().setVersion(minor=4)
 assert xosc.Properties().get_element() is None
 
 try:
@@ -99,11 +104,123 @@ except xosc.OpenSCENARIOVersionError as error:
 else:
     raise AssertionError("OpenSCENARIO 1.0 accepted a License")
 
-# Preserve the legacy parser behavior during the compatibility phase.
-parsed = xosc.FileHeader.parse(with_license.get_element())
-element = parsed.get_element()
-assert element.attrib["author"] == "Ada"
-assert element.attrib["revMinor"] == "1"
-assert element.find("License") is None
+xosc.VersionBase().setVersion(minor=4)
+with_license_element = with_license.get_element()
+parsed = xosc.FileHeader.parse(with_license_element)
+assert ET.tostring(parsed.get_element(), encoding="unicode") == (
+    ET.tostring(with_license_element, encoding="unicode")
+)
 
-print("sg_python FileHeader smoke tests passed")
+legacy = xosc.FileHeader.parse(
+    with_license_element, compatibility="legacy"
+)
+legacy_element = legacy.get_element()
+assert legacy_element.attrib["author"] == "Ada"
+assert legacy_element.attrib["revMinor"] == "4"
+assert legacy_element.find("License") is None
+
+xosc.VersionBase().setVersion(minor=4)
+assert xosc.VersionBase().isVersion(minor=4)
+
+bool_parameter = xosc.Parameter(
+    "p_bool", xosc.ParameterType.boolean, True
+)
+assert ET.tostring(bool_parameter.get_element(), encoding="unicode") == (
+    '<ParameterDeclaration name="p_bool" '
+    'parameterType="boolean" value="true" />'
+)
+
+xosc.VersionBase().setVersion(minor=2)
+int_parameter = xosc.Parameter("p_int", xosc.ParameterType.int, 7)
+assert ET.tostring(int_parameter.get_element(), encoding="unicode") == (
+    '<ParameterDeclaration name="p_int" parameterType="int" value="7" />'
+)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    legacy_integer = xosc.Parameter(
+        "p_legacy", xosc.ParameterType.integer, 7
+    )
+    legacy_element = legacy_integer.get_element()
+assert ET.tostring(legacy_element, encoding="unicode") == (
+    '<ParameterDeclaration name="p_legacy" '
+    'parameterType="integer" value="7" />'
+)
+assert [str(item.message) for item in caught] == [
+    "ParameterType.integer is not part of OpenSCENARIO V1.2, "
+    "was deprecated in V1.1 and replaced with: int"
+]
+
+xosc.VersionBase().setVersion(minor=1)
+try:
+    xosc.Parameter("p_int", xosc.ParameterType.int, 7).get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "ParameterType.int is not part of OpenSCENARIO V1.1, "
+        "was introduced in V1.2"
+    )
+else:
+    raise AssertionError("ParameterType.int was accepted in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=4)
+constraint = xosc.ValueConstraint(xosc.Rule.equalTo, "x")
+group = xosc.ValueConstraintGroup()
+assert group.add_value_constraint(constraint) is group
+constrained = xosc.Parameter(
+    "p_con", xosc.ParameterType.string, "x"
+)
+assert constrained.add_value_constraint_group(group) is constrained
+assert ET.tostring(constrained.get_element(), encoding="unicode") == (
+    '<ParameterDeclaration name="p_con" parameterType="string" value="x">'
+    '<ConstraintGroup><ValueConstraint rule="equalTo" value="x" /></ConstraintGroup>'
+    "</ParameterDeclaration>"
+)
+try:
+    xosc.ValueConstraintGroup().get_element()
+except ValueError as error:
+    assert str(error) == "No Value Constraints in the Value Contraint Group"
+else:
+    raise AssertionError("empty ValueConstraintGroup serialized")
+
+declarations = xosc.ParameterDeclarations()
+assert declarations.get_element() is None
+assert declarations.add_parameter(bool_parameter) is declarations
+declarations_element = declarations.get_element()
+assert ET.tostring(declarations_element, encoding="unicode") == (
+    "<ParameterDeclarations>"
+    '<ParameterDeclaration name="p_bool" '
+    'parameterType="boolean" value="true" />'
+    "</ParameterDeclarations>"
+)
+assert xosc.ParameterDeclarations.parse(declarations_element) == declarations
+
+try:
+    xosc.Parameter("bad", "dummy", "1")
+except ValueError as error:
+    assert str(error) == (
+        "dummy is not a valid string input for Enumeration type "
+        "<class 'scenariogeneration.xosc.enumerations.ParameterType'>"
+    )
+else:
+    raise AssertionError("bad ParameterType was accepted")
+
+try:
+    xosc.ParameterDeclarations().add_parameter("bad")
+except TypeError as error:
+    assert str(error) == "parameter input is not of type Parameter"
+else:
+    raise AssertionError("non-Parameter was accepted")
+
+try:
+    xosc.ParameterDeclarations.parse(
+        ET.fromstring(
+            "<ParameterDeclarations><ParameterDeclaration "
+            'parameterType="string" value="x" />'
+            "</ParameterDeclarations>"
+        )
+    )
+except KeyError as error:
+    assert error.args == ("name",)
+else:
+    raise AssertionError("missing ParameterDeclaration name was accepted")
+
+print("sg_python XOSC smoke tests passed")

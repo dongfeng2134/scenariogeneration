@@ -32,10 +32,32 @@ supported behavior and exposing first-class Rust, Python, and C/C++ APIs.
 3. ScenarioGenerator and file-generation workflows.
 4. Python drop-in compatibility and full cross-surface conformance.
 
-Open compatibility question: `FileHeader.parse` currently loses generated
-`License`/`Properties` children and the original `date`. This behavior is
-preserved in checkpoint 1 pending explicit approval to correct it.
+Compatibility question resolved in ADR-005: `FileHeader.parse` now retains
+generated `License`/`Properties`, `date`, and `revMajor` by default. Historical
+data loss remains available through `CompatibilityProfile::LegacyPython016`.
 
 The next unit should be `ParameterDeclarations`, because it builds on
 `Properties` and will establish the collection/mutation pattern needed by the
 rest of XOSC without pulling in the entire Scenario graph yet.
+
+## Checkpoint 2: compatibility profile and ParameterDeclarations
+
+- State: done by `/root` on 2026-12-29 18:50 +08:00
+- Scope:
+  - correct FileHeader parsing by default and retain legacy behavior behind
+    `CompatibilityProfile::LegacyPython016`;
+  - implement `ParameterType`, `Rule`, `ValueConstraint`,
+    `ValueConstraintGroup`, `Parameter`, and `ParameterDeclarations`;
+  - expose structured warnings and errors through Rust, C ABI, and PyO3;
+  - emulate Python `VersionBase` state only in the Python adapter.
+- Verification:
+  - 9 engine unit tests, 7 engine integration tests, and 6 C ABI tests pass;
+  - Python smoke tests pass for XML, warnings, exceptions, and compatibility
+    profiles;
+  - differential checks against the original Python package pass for parameter
+    types, warnings, constraints, and declarations;
+  - C/C++ headers pass syntax checks and the v1.1 dynamic C ABI passes a
+    runtime smoke test.
+
+The next unit should be `VariableDeclarations`, which reuses the collection,
+enum, version, warning, and parse/serialize patterns established here.

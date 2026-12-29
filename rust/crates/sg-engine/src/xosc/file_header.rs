@@ -4,6 +4,7 @@ use chrono::{Local, Timelike};
 use quick_xml::Writer;
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 
+use crate::compatibility::CompatibilityProfile;
 use crate::error::{Error, ErrorCode};
 
 use super::license::{License, required_attribute};
@@ -62,6 +63,10 @@ impl FileHeader {
 
     pub fn version(&self) -> OpenScenarioVersion {
         self.version
+    }
+
+    pub fn set_version(&mut self, version: OpenScenarioVersion) {
+        self.version = version;
     }
 
     pub fn creation_date(&self) -> Option<&str> {
@@ -151,13 +156,14 @@ impl FileHeader {
             .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))
     }
 
-    /// Parse a standalone FileHeader element.
-    ///
-    /// Compatibility behavior is intentionally preserved until a behavior
-    /// change is approved: the legacy parser reads `revMinor`, ignores
-    /// `revMajor`, `date`, `License`, and `Properties`, and only recognizes a
-    /// historically lower-case `license` child.
+    /// Parse a standalone FileHeader element with corrected semantics.
     pub fn parse_xml(xml: &str) -> Result<Self, Error> {
+        Self::parse_xml_with_profile(xml, CompatibilityProfile::Current)
+    }
+
+    /// Parse a standalone FileHeader element with an explicit compatibility
+    /// profile.
+    pub fn parse_xml_with_profile(xml: &str, profile: CompatibilityProfile) -> Result<Self, Error> {
         let document = roxmltree::Document::parse(xml)
             .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
         let root = document.root_element();
@@ -174,13 +180,33 @@ impl FileHeader {
         let author = required_attribute(root, "author")?.to_owned();
         let description = required_attribute(root, "description")?.to_owned();
         let rev_minor = required_i32_attribute(root, "revMinor")?;
-        let version = OpenScenarioVersion::new(1, rev_minor);
+        let rev_major = match profile {
+            CompatibilityProfile::Current => optional_i32_attribute(root, "revMajor")?.unwrap_or(1),
+            CompatibilityProfile::LegacyPython016 => 1,
+        };
+        let version = OpenScenarioVersion::new(rev_major, rev_minor);
 
         let mut header = Self::new(author, description, version);
 
-        for child in root.children().filter(roxmltree::Node::is_element) {
-            if child.has_tag_name("license") {
-                header = header.with_license(License::parse_node(child)?);
+        match profile {
+            CompatibilityProfile::Current => {
+                if let Some(creation_date) = root.attribute("date") {
+                    header = header.with_creation_date(creation_date);
+                }
+                for child in root.children().filter(roxmltree::Node::is_element) {
+                    if child.has_tag_name("License") || child.has_tag_name("license") {
+                        header = header.with_license(License::parse_node(child)?);
+                    } else if child.has_tag_name("Properties") {
+                        header = header.with_properties(Properties::parse_node(child)?);
+                    }
+                }
+            }
+            CompatibilityProfile::LegacyPython016 => {
+                for child in root.children().filter(roxmltree::Node::is_element) {
+                    if child.has_tag_name("license") {
+                        header = header.with_license(License::parse_node(child)?);
+                    }
+                }
             }
         }
 
@@ -191,6 +217,14 @@ impl FileHeader {
 fn required_i32_attribute(node: roxmltree::Node<'_, '_>, name: &str) -> Result<i32, Error> {
     let value = required_attribute(node, name)?;
     i32::from_str(value).map_err(|_| Error::invalid_attribute(name, value, "an integer"))
+}
+
+fn optional_i32_attribute(node: roxmltree::Node<'_, '_>, name: &str) -> Result<Option<i32>, Error> {
+    node.attribute(name)
+        .map(|value| {
+            i32::from_str(value).map_err(|_| Error::invalid_attribute(name, value, "an integer"))
+        })
+        .transpose()
 }
 
 fn current_local_date() -> String {
@@ -285,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn preserves_legacy_file_header_parse_behavior() {
+    fn current_parse_round_trips_valid_header_data() {
         let mut properties = Properties::new();
         properties
             .add_property("mode", "test")
@@ -298,12 +332,43 @@ mod tests {
         let parsed = FileHeader::parse_xml(&header.to_xml().expect("source header must serialize"))
             .expect("serialized header must parse");
 
-        assert_eq!(parsed.author(), "Ada");
-        assert_eq!(parsed.description(), "Round trip");
+        assert_eq!(parsed, header);
+    }
+
+    #[test]
+    fn legacy_profile_preserves_known_python_parser_loss() {
+        let mut properties = Properties::new();
+        properties.add_property("mode", "test");
+        let header = FileHeader::new("Ada", "Legacy", OpenScenarioVersion::new(1, 4))
+            .with_creation_date(DATE)
+            .with_license(License::new("MPL-2.0"))
+            .with_properties(properties);
+
+        let parsed = FileHeader::parse_xml_with_profile(
+            &header.to_xml().expect("source header must serialize"),
+            CompatibilityProfile::LegacyPython016,
+        )
+        .expect("legacy-compatible header must parse");
+
         assert_eq!(parsed.version(), OpenScenarioVersion::new(1, 4));
         assert!(parsed.creation_date().is_none());
         assert!(parsed.license().is_none());
         assert!(parsed.properties().is_none());
+    }
+
+    #[test]
+    fn current_profile_retains_revision_major() {
+        let xml = concat!(
+            "<FileHeader description=\"Major\" author=\"Ada\" revMajor=\"2\" ",
+            "revMinor=\"1\" date=\"2026-12-29T12:34:56.789000\"/>"
+        );
+
+        let parsed = FileHeader::parse_xml(xml).expect("valid XML must parse");
+        assert_eq!(parsed.version(), OpenScenarioVersion::new(2, 1));
+
+        let legacy = FileHeader::parse_xml_with_profile(xml, CompatibilityProfile::LegacyPython016)
+            .expect("legacy profile must parse");
+        assert_eq!(legacy.version(), OpenScenarioVersion::new(1, 1));
     }
 
     #[test]

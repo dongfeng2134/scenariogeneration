@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <sg/sg.h>
 
@@ -102,10 +103,63 @@ public:
         return document;
     }
 
+    static Document parse_with_profile(
+        std::string_view xml,
+        ::sg_compatibility_profile profile) {
+        Document document;
+        const auto *data = reinterpret_cast<const std::uint8_t *>(xml.data());
+        detail::check(::sg_document_parse_xml_with_profile(
+            data, xml.size(), profile, &document.handle_));
+        return document;
+    }
+
+    static Document parameter_declarations() {
+        Document document;
+        detail::check(::sg_document_new_parameter_declarations(&document.handle_));
+        return document;
+    }
+
+    void set_version(std::int32_t major, std::int32_t minor) {
+        detail::check(::sg_document_set_version(handle_, major, minor));
+    }
+
+    void add_parameter(
+        std::string_view name,
+        std::string_view parameter_type,
+        std::string_view value) {
+        const auto *name_data =
+            reinterpret_cast<const std::uint8_t *>(name.data());
+        const auto *type_data =
+            reinterpret_cast<const std::uint8_t *>(parameter_type.data());
+        const auto *value_data =
+            reinterpret_cast<const std::uint8_t *>(value.data());
+        detail::check(::sg_document_add_parameter_declaration(
+            handle_,
+            name_data,
+            name.size(),
+            type_data,
+            parameter_type.size(),
+            value_data,
+            value.size()));
+    }
+
     std::string serialize_xml() const {
         Bytes bytes;
         detail::check(::sg_document_serialize_xml(handle_, bytes.raw()));
         return std::string(bytes.view());
+    }
+
+    std::vector<std::string> warnings() const {
+        std::vector<std::string> result;
+        const std::size_t count = ::sg_document_warning_count(handle_);
+        result.reserve(count);
+        for (std::size_t index = 0; index < count; ++index) {
+            std::size_t len = 0;
+            const auto *message =
+                ::sg_document_warning_message(handle_, index, &len);
+            result.emplace_back(reinterpret_cast<const char *>(message), len);
+        }
+        return result;
     }
 
     ::sg_document *raw() const noexcept {
