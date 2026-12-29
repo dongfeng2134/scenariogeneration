@@ -35,5 +35,15 @@
   entries or `EntityRef` entries.
 - **XMLStructureError**: Binding-facing exception for a missing mandatory XML
   child such as `Members` or `RearAxle`.
+- **Center / Dimensions / BoundingBox**: Entity geometry primitives, serialized
+  as Center followed by Dimensions inside BoundingBox.
+- **DynamicsConstraints**: Optional vehicle performance limits; acceleration
+  and deceleration rates require OpenSCENARIO 1.2.
+- **HitchCoupler**: Trailer hitch/coupler position introduced in OpenSCENARIO
+  1.3.
+- **Vehicle**: Vehicle catalog model combining category, geometry, axles,
+  performance, parameters, properties, role, hitch/coupler, and trailer.
+- **ScenarioObject / Entities**: Scenario-level entity wrappers and their
+  ordered collection.
 - **Document handle**: An opaque C ABI handle owning one engine document. It is
   released through the matching `sg_document_release` function.

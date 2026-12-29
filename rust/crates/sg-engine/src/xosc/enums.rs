@@ -275,3 +275,455 @@ impl fmt::Display for ObjectType {
         formatter.write_str(self.raw_name())
     }
 }
+
+const PEDESTRIAN_CATEGORY_NAMES: &[&str] = &["pedestrian", "wheelchair", "animal"];
+
+/// Version-aware OpenSCENARIO pedestrian category.
+#[derive(Debug, Clone)]
+pub struct PedestrianCategory(VersionedEnum);
+
+impl PedestrianCategory {
+    pub fn pedestrian() -> Self {
+        Self(VersionedEnum::defined(
+            "PedestrianCategory",
+            "pedestrian",
+            0,
+            4,
+            None,
+        ))
+    }
+
+    pub fn wheelchair() -> Self {
+        Self(VersionedEnum::defined(
+            "PedestrianCategory",
+            "wheelchair",
+            0,
+            4,
+            None,
+        ))
+    }
+
+    pub fn animal() -> Self {
+        Self(VersionedEnum::defined(
+            "PedestrianCategory",
+            "animal",
+            0,
+            4,
+            None,
+        ))
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        VersionedEnum::parsed("PedestrianCategory", value, PEDESTRIAN_CATEGORY_NAMES).map(Self)
+    }
+
+    pub fn from_semantic_name(value: &str) -> Result<Self, Error> {
+        match value {
+            "pedestrian" => Ok(Self::pedestrian()),
+            "wheelchair" => Ok(Self::wheelchair()),
+            "animal" => Ok(Self::animal()),
+            value if value.starts_with('$') => Self::parse(value),
+            value => Err(Error::invalid_enum("PedestrianCategory", value)),
+        }
+    }
+
+    pub fn wire_name(&self, version: OpenScenarioVersion) -> Result<(&str, Vec<Warning>), Error> {
+        self.0.wire_name(version)
+    }
+
+    pub fn raw_name(&self) -> &str {
+        self.0.raw_name()
+    }
+}
+
+impl PartialEq for PedestrianCategory {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for PedestrianCategory {}
+
+impl fmt::Display for PedestrianCategory {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.raw_name())
+    }
+}
+
+const VEHICLE_CATEGORY_NAMES: &[&str] = &[
+    "car",
+    "van",
+    "truck",
+    "trailer",
+    "semitrailer",
+    "bus",
+    "motorbike",
+    "bicycle",
+    "train",
+    "tram",
+];
+
+/// Version-aware OpenSCENARIO vehicle category.
+#[derive(Debug, Clone)]
+pub struct VehicleCategory(VersionedEnum);
+
+impl VehicleCategory {
+    fn defined(name: &'static str) -> Self {
+        Self(VersionedEnum::defined("VehicleCategory", name, 0, 4, None))
+    }
+
+    pub fn car() -> Self {
+        Self::defined("car")
+    }
+    pub fn van() -> Self {
+        Self::defined("van")
+    }
+    pub fn truck() -> Self {
+        Self::defined("truck")
+    }
+    pub fn trailer() -> Self {
+        Self::defined("trailer")
+    }
+    pub fn semitrailer() -> Self {
+        Self::defined("semitrailer")
+    }
+    pub fn bus() -> Self {
+        Self::defined("bus")
+    }
+    pub fn motorbike() -> Self {
+        Self::defined("motorbike")
+    }
+    pub fn bicycle() -> Self {
+        Self::defined("bicycle")
+    }
+    pub fn train() -> Self {
+        Self::defined("train")
+    }
+    pub fn tram() -> Self {
+        Self::defined("tram")
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        VersionedEnum::parsed("VehicleCategory", value, VEHICLE_CATEGORY_NAMES).map(Self)
+    }
+
+    pub fn wire_name(&self, version: OpenScenarioVersion) -> Result<(&str, Vec<Warning>), Error> {
+        self.0.wire_name(version)
+    }
+
+    pub fn raw_name(&self) -> &str {
+        self.0.raw_name()
+    }
+}
+
+impl PartialEq for VehicleCategory {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for VehicleCategory {}
+
+impl fmt::Display for VehicleCategory {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.raw_name())
+    }
+}
+
+const MISC_OBJECT_CATEGORY_NAMES: &[&str] = &[
+    "none",
+    "obstacle",
+    "pole",
+    "tree",
+    "vegetation",
+    "barrier",
+    "building",
+    "parkingSpace",
+    "patch",
+    "railing",
+    "grafficIsland",
+    "crosswalk",
+    "streetLamp",
+    "gantry",
+    "soundBarrier",
+    "wind",
+    "roadMark",
+];
+
+/// Version-aware OpenSCENARIO miscellaneous-object category.
+#[derive(Debug, Clone)]
+pub struct MiscObjectCategory(VersionedEnum);
+
+impl MiscObjectCategory {
+    fn defined(name: &'static str) -> Self {
+        Self(VersionedEnum::defined(
+            "MiscObjectCategory",
+            name,
+            0,
+            4,
+            None,
+        ))
+    }
+
+    pub fn none() -> Self {
+        Self::defined("none")
+    }
+    pub fn obstacle() -> Self {
+        Self::defined("obstacle")
+    }
+    pub fn pole() -> Self {
+        Self::defined("pole")
+    }
+    pub fn tree() -> Self {
+        Self::defined("tree")
+    }
+    pub fn vegetation() -> Self {
+        Self::defined("vegetation")
+    }
+    pub fn barrier() -> Self {
+        Self::defined("barrier")
+    }
+    pub fn building() -> Self {
+        Self::defined("building")
+    }
+    pub fn parking_space() -> Self {
+        Self::defined("parkingSpace")
+    }
+    pub fn patch() -> Self {
+        Self::defined("patch")
+    }
+    pub fn railing() -> Self {
+        Self::defined("railing")
+    }
+    pub fn graffic_island() -> Self {
+        Self::defined("grafficIsland")
+    }
+    pub fn crosswalk() -> Self {
+        Self::defined("crosswalk")
+    }
+    pub fn street_lamp() -> Self {
+        Self::defined("streetLamp")
+    }
+    pub fn gantry() -> Self {
+        Self::defined("gantry")
+    }
+    pub fn sound_barrier() -> Self {
+        Self::defined("soundBarrier")
+    }
+    pub fn wind() -> Self {
+        Self(VersionedEnum::defined(
+            "MiscObjectCategory",
+            "wind",
+            0,
+            0,
+            None,
+        ))
+    }
+    pub fn road_mark() -> Self {
+        Self::defined("roadMark")
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        VersionedEnum::parsed("MiscObjectCategory", value, MISC_OBJECT_CATEGORY_NAMES).map(Self)
+    }
+
+    pub fn from_semantic_name(value: &str) -> Result<Self, Error> {
+        match value {
+            "none" => Ok(Self::none()),
+            "obstacle" => Ok(Self::obstacle()),
+            "pole" => Ok(Self::pole()),
+            "tree" => Ok(Self::tree()),
+            "vegetation" => Ok(Self::vegetation()),
+            "barrier" => Ok(Self::barrier()),
+            "building" => Ok(Self::building()),
+            "parkingSpace" => Ok(Self::parking_space()),
+            "patch" => Ok(Self::patch()),
+            "railing" => Ok(Self::railing()),
+            "grafficIsland" => Ok(Self::graffic_island()),
+            "crosswalk" => Ok(Self::crosswalk()),
+            "streetLamp" => Ok(Self::street_lamp()),
+            "gantry" => Ok(Self::gantry()),
+            "soundBarrier" => Ok(Self::sound_barrier()),
+            "wind" => Ok(Self::wind()),
+            "roadMark" => Ok(Self::road_mark()),
+            value if value.starts_with('$') => Self::parse(value),
+            value => Err(Error::invalid_enum("MiscObjectCategory", value)),
+        }
+    }
+
+    pub fn wire_name(&self, version: OpenScenarioVersion) -> Result<(&str, Vec<Warning>), Error> {
+        self.0.wire_name(version)
+    }
+
+    pub fn raw_name(&self) -> &str {
+        self.0.raw_name()
+    }
+}
+
+impl PartialEq for MiscObjectCategory {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for MiscObjectCategory {}
+
+impl fmt::Display for MiscObjectCategory {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.raw_name())
+    }
+}
+
+const ROLE_NAMES: &[&str] = &[
+    "none",
+    "ambulance",
+    "civil",
+    "fire",
+    "military",
+    "police",
+    "publicTransport",
+    "roadAssistance",
+];
+
+/// Entity role introduced in OpenSCENARIO 1.2.
+#[derive(Debug, Clone)]
+pub struct Role(VersionedEnum);
+
+impl Role {
+    fn defined(name: &'static str) -> Self {
+        Self(VersionedEnum::defined("Role", name, 2, 4, None))
+    }
+
+    pub fn none() -> Self {
+        Self::defined("none")
+    }
+    pub fn ambulance() -> Self {
+        Self::defined("ambulance")
+    }
+    pub fn civil() -> Self {
+        Self::defined("civil")
+    }
+    pub fn fire() -> Self {
+        Self::defined("fire")
+    }
+    pub fn military() -> Self {
+        Self::defined("military")
+    }
+    pub fn police() -> Self {
+        Self::defined("police")
+    }
+    pub fn public_transport() -> Self {
+        Self::defined("publicTransport")
+    }
+    pub fn road_assistance() -> Self {
+        Self::defined("roadAssistance")
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        VersionedEnum::parsed("Role", value, ROLE_NAMES).map(Self)
+    }
+
+    pub fn wire_name(&self, version: OpenScenarioVersion) -> Result<(&str, Vec<Warning>), Error> {
+        self.0.wire_name(version)
+    }
+
+    pub fn raw_name(&self) -> &str {
+        self.0.raw_name()
+    }
+}
+
+impl PartialEq for Role {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for Role {}
+
+impl fmt::Display for Role {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.raw_name())
+    }
+}
+
+const CONTROLLER_TYPE_NAMES: &[&str] = &[
+    "lateral",
+    "longitudinal",
+    "lighting",
+    "animation",
+    "movement",
+    "appearance",
+    "all",
+];
+
+/// Controller assignment type introduced in OpenSCENARIO 1.2.
+#[derive(Debug, Clone)]
+pub struct ControllerType(VersionedEnum);
+
+impl ControllerType {
+    fn defined(name: &'static str) -> Self {
+        Self(VersionedEnum::defined("ControllerType", name, 2, 4, None))
+    }
+
+    pub fn lateral() -> Self {
+        Self::defined("lateral")
+    }
+    pub fn longitudinal() -> Self {
+        Self::defined("longitudinal")
+    }
+    pub fn lighting() -> Self {
+        Self::defined("lighting")
+    }
+    pub fn animation() -> Self {
+        Self::defined("animation")
+    }
+    pub fn movement() -> Self {
+        Self::defined("movement")
+    }
+    pub fn appearance() -> Self {
+        Self::defined("appearance")
+    }
+    pub fn all() -> Self {
+        Self::defined("all")
+    }
+
+    pub fn parse(value: &str) -> Result<Self, Error> {
+        VersionedEnum::parsed("ControllerType", value, CONTROLLER_TYPE_NAMES).map(Self)
+    }
+
+    pub fn from_semantic_name(value: &str) -> Result<Self, Error> {
+        match value {
+            "lateral" => Ok(Self::lateral()),
+            "longitudinal" => Ok(Self::longitudinal()),
+            "lighting" => Ok(Self::lighting()),
+            "animation" => Ok(Self::animation()),
+            "movement" => Ok(Self::movement()),
+            "appearance" => Ok(Self::appearance()),
+            "all" => Ok(Self::all()),
+            value if value.starts_with('$') => Self::parse(value),
+            value => Err(Error::invalid_enum("ControllerType", value)),
+        }
+    }
+
+    pub fn wire_name(&self, version: OpenScenarioVersion) -> Result<(&str, Vec<Warning>), Error> {
+        self.0.wire_name(version)
+    }
+
+    pub fn raw_name(&self) -> &str {
+        self.0.raw_name()
+    }
+}
+
+impl PartialEq for ControllerType {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for ControllerType {}
+
+impl fmt::Display for ControllerType {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.raw_name())
+    }
+}

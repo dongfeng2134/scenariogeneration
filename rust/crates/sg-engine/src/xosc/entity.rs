@@ -3,7 +3,7 @@ use quick_xml::events::{BytesEnd, BytesStart, Event};
 
 use crate::error::{Error, ErrorCode};
 
-use super::diagnostics::RenderedXml;
+use super::diagnostics::{RenderedXml, Warning};
 use super::entity_ref::EntityRef;
 use super::enums::ObjectType;
 use super::license::required_attribute;
@@ -53,7 +53,18 @@ impl Entity {
     pub fn to_xml(&self, version: OpenScenarioVersion) -> Result<RenderedXml, Error> {
         let mut writer = Writer::new(Vec::new());
         let mut warnings = Vec::new();
+        self.write_to(&mut writer, version, &mut warnings)?;
+        let xml = String::from_utf8(writer.into_inner())
+            .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))?;
+        Ok(RenderedXml::new(xml, warnings))
+    }
 
+    pub(crate) fn write_to(
+        &self,
+        writer: &mut Writer<Vec<u8>>,
+        version: OpenScenarioVersion,
+        warnings: &mut Vec<Warning>,
+    ) -> Result<(), Error> {
         let mut root = BytesStart::new("EntitySelection");
         root.push_attribute(("name", self.name.as_str()));
         writer
@@ -66,7 +77,7 @@ impl Entity {
         match &self.members {
             EntityMembers::References(entity_refs) => {
                 for entity_ref in entity_refs {
-                    entity_ref.write_to(&mut writer, "EntityRef")?;
+                    entity_ref.write_to(writer, "EntityRef")?;
                 }
             }
             EntityMembers::ObjectTypes(object_types) => {
@@ -89,15 +100,16 @@ impl Entity {
             .write_event(Event::End(BytesEnd::new("EntitySelection")))
             .map_err(|error| Error::xml(format!("failed to write EntitySelection: {error}")))?;
 
-        let xml = String::from_utf8(writer.into_inner())
-            .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))?;
-        Ok(RenderedXml::new(xml, warnings))
+        Ok(())
     }
 
     pub fn parse_xml(xml: &str) -> Result<Self, Error> {
         let document = roxmltree::Document::parse(xml)
             .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
-        let root = document.root_element();
+        Self::parse_node(document.root_element())
+    }
+
+    pub(crate) fn parse_node(root: roxmltree::Node<'_, '_>) -> Result<Self, Error> {
         if !root.has_tag_name("EntitySelection") {
             return Err(Error::new(
                 ErrorCode::Xml,

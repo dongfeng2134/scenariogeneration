@@ -50,6 +50,14 @@ impl NumericValue {
             Self::Unset => "None".to_owned(),
         }
     }
+
+    pub(crate) fn is_truthy(&self) -> bool {
+        match self {
+            Self::Number(value) => *value != 0.0,
+            Self::Expression(value) => !value.is_empty(),
+            Self::Unset => false,
+        }
+    }
 }
 
 fn python_float_string(value: f64) -> String {

@@ -450,4 +450,347 @@ except xosc.XMLStructureError as error:
 else:
     raise AssertionError("Entity without Members was accepted")
 
+center = xosc.Center(1, 2, 3)
+assert ET.tostring(center.get_element(), encoding="unicode") == (
+    '<Center x="1.0" y="2.0" z="3.0" />'
+)
+assert xosc.Center.parse(center.get_element()) == center
+
+dimensions = xosc.Dimensions(1, 2, 3)
+assert ET.tostring(dimensions.get_element(), encoding="unicode") == (
+    '<Dimensions width="1.0" length="2.0" height="3.0" />'
+)
+assert xosc.Dimensions.parse(dimensions.get_element()) == dimensions
+
+bounding_box = xosc.BoundingBox(1, 2, 1, 2, 3, 2)
+assert ET.tostring(bounding_box.get_element(), encoding="unicode") == (
+    "<BoundingBox>"
+    '<Center x="2.0" y="3.0" z="2.0" />'
+    '<Dimensions width="1.0" length="2.0" height="1.0" />'
+    "</BoundingBox>"
+)
+assert xosc.BoundingBox.parse(bounding_box.get_element()) == bounding_box
+
+try:
+    xosc.BoundingBox.parse(ET.fromstring("<BoundingBox />"))
+except xosc.XMLStructureError as error:
+    assert str(error) == "Mandatory field Center not found in BoundingBox"
+else:
+    raise AssertionError("BoundingBox without Center was accepted")
+
+xosc.VersionBase().setVersion(minor=4)
+pedestrian = xosc.Pedestrian(
+    "myped",
+    100,
+    xosc.PedestrianCategory.pedestrian,
+    bounding_box,
+    "ped",
+    xosc.Role.police,
+)
+assert ET.tostring(pedestrian.get_element(), encoding="unicode") == (
+    '<Pedestrian name="myped" pedestrianCategory="pedestrian" '
+    'model3d="ped" mass="100.0" role="police">'
+    "<BoundingBox>"
+    '<Center x="2.0" y="3.0" z="2.0" />'
+    '<Dimensions width="1.0" length="2.0" height="1.0" />'
+    "</BoundingBox></Pedestrian>"
+)
+assert pedestrian.add_parameter(
+    xosc.Parameter("p", xosc.ParameterType.double, "1.0")
+) is pedestrian
+assert pedestrian.add_property("color", "red") is pedestrian
+assert pedestrian.add_property_file("props.xml") is pedestrian
+assert pedestrian.parameters.parameters[0].name == "p"
+assert pedestrian.properties.properties[0][0] == "color"
+pedestrian_element = pedestrian.get_element()
+assert xosc.Pedestrian.parse(pedestrian_element) == pedestrian
+
+xosc.VersionBase().setVersion(minor=1)
+try:
+    pedestrian.get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "role for Pedestrian was added in OSC V1.2"
+else:
+    raise AssertionError("Pedestrian role passed in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=0)
+try:
+    xosc.Pedestrian(
+        "myped",
+        100,
+        xosc.PedestrianCategory.pedestrian,
+        bounding_box,
+    ).get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "model is required for OSC 1.0"
+else:
+    raise AssertionError("Pedestrian without model passed in OpenSCENARIO 1.0")
+
+xosc.VersionBase().setVersion(minor=4)
+misc_object = xosc.MiscObject(
+    "myobstacle",
+    100,
+    xosc.MiscObjectCategory.obstacle,
+    bounding_box,
+    "model.osgb",
+)
+assert ET.tostring(misc_object.get_element(), encoding="unicode") == (
+    '<MiscObject name="myobstacle" miscObjectCategory="obstacle" '
+    'mass="100.0" model3d="model.osgb">'
+    "<BoundingBox>"
+    '<Center x="2.0" y="3.0" z="2.0" />'
+    '<Dimensions width="1.0" length="2.0" height="1.0" />'
+    "</BoundingBox></MiscObject>"
+)
+assert misc_object.add_parameter(
+    xosc.Parameter("p", xosc.ParameterType.double, "1.0")
+) is misc_object
+assert misc_object.add_property("color", "red") is None
+assert misc_object.add_property_file("props.xml") is None
+assert len(misc_object.parameters.parameters) == 1
+assert len(misc_object.properties.files) == 1
+misc_object_element = misc_object.get_element()
+assert xosc.MiscObject.parse(misc_object_element) == misc_object
+
+xosc.VersionBase().setVersion(minor=1)
+try:
+    xosc.MiscObject(
+        "wind",
+        1,
+        xosc.MiscObjectCategory.wind,
+        bounding_box,
+    ).get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "MiscObjectCategory.wind is not part of OpenSCENARIO V1.1, "
+        "was deprecated in V1.0"
+    )
+else:
+    raise AssertionError("MiscObjectCategory.wind passed in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=4)
+dynamics = xosc.DynamicsConstraints(1, 2, 3, 4, 5)
+assert ET.tostring(dynamics.get_element(), encoding="unicode") == (
+    '<DynamicConstraints maxSpeed="3.0" maxDeceleration="2.0" '
+    'maxAcceleration="1.0" maxAccelerationRate="4.0" '
+    'maxDecelerationRate="5.0" />'
+)
+assert xosc.DynamicsConstraints.parse(dynamics.get_element()) == dynamics
+
+xosc.VersionBase().setVersion(minor=1)
+try:
+    xosc.DynamicsConstraints(1, 2, 3, 4).get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "maxAccelerationRate was introduced in OpenSCENARIO V1.2"
+    )
+else:
+    raise AssertionError("dynamics rate passed in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=2)
+try:
+    xosc.HitchCoupler(1, 2).get_element("Hitch")
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "TrailerHitch was introduced in OpenScenario 1.3"
+else:
+    raise AssertionError("trailer hitch passed in OpenSCENARIO 1.2")
+xosc.VersionBase().setVersion(minor=3)
+assert ET.tostring(
+    xosc.HitchCoupler(1, 2).get_element("Hitch"), encoding="unicode"
+) == '<TrailerHitch dx="1.0" dz="2.0" />'
+
+xosc.VersionBase().setVersion(minor=4)
+catalog_reference = xosc.CatalogReference(
+    "VehicleCatalog", "car"
+)
+assert catalog_reference.add_parameter_assignment("p", 1) is catalog_reference
+assert ET.tostring(catalog_reference.get_element(), encoding="unicode") == (
+    '<CatalogReference catalogName="VehicleCatalog" entryName="car">'
+    "<ParameterAssignments>"
+    '<ParameterAssignment parameterRef="p" value="1" />'
+    "</ParameterAssignments></CatalogReference>"
+)
+
+controller = xosc.Controller(
+    "ctrl",
+    properties=xosc.Properties().add_property("k", "v"),
+).add_parameter(
+    xosc.Parameter("p", xosc.ParameterType.string, "x")
+)
+assert ET.tostring(controller.get_element(), encoding="unicode") == (
+    '<Controller name="ctrl"><ParameterDeclarations>'
+    '<ParameterDeclaration name="p" parameterType="string" value="x" />'
+    "</ParameterDeclarations><Properties>"
+    '<Property name="k" value="v" />'
+    "</Properties></Controller>"
+)
+
+xosc.VersionBase().setVersion(minor=1)
+try:
+    xosc.Controller(
+        "ctrl", controller_type=xosc.ControllerType.lateral
+    ).get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == "controllerType was introduced in OSC v1.2"
+else:
+    raise AssertionError("controllerType passed in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=0)
+try:
+    xosc.ExternalObjectReference("ext").get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "ExternalObjectReference was introduced in OSC 1.1"
+    )
+else:
+    raise AssertionError("external object passed in OpenSCENARIO 1.0")
+
+xosc.VersionBase().setVersion(minor=4)
+simple_vehicle = xosc.Vehicle(
+    "car",
+    xosc.VehicleCategory.car,
+    bounding_box,
+    front_axle,
+    rear_axle,
+    50,
+    5,
+    8,
+)
+assert ET.tostring(simple_vehicle.get_element(), encoding="unicode") == (
+    '<Vehicle name="car" vehicleCategory="car">'
+    "<BoundingBox>"
+    '<Center x="2.0" y="3.0" z="2.0" />'
+    '<Dimensions width="1.0" length="2.0" height="1.0" />'
+    "</BoundingBox>"
+    '<Performance maxSpeed="50.0" maxDeceleration="8.0" '
+    'maxAcceleration="5.0" />'
+    "<Axles>"
+    '<FrontAxle maxSteering="0.5" wheelDiameter="0.65" '
+    'trackWidth="1.6" positionX="2.8" positionZ="0.35" />'
+    '<RearAxle maxSteering="0.0" wheelDiameter="0.65" '
+    'trackWidth="1.6" positionX="0.0" positionZ="0.35" />'
+    "</Axles></Vehicle>"
+)
+assert xosc.Vehicle.parse(simple_vehicle.get_element()) == simple_vehicle
+
+extended_vehicle = xosc.Vehicle(
+    "car",
+    xosc.VehicleCategory.car,
+    bounding_box,
+    front_axle,
+    rear_axle,
+    50,
+    5,
+    8,
+    mass=2000,
+    model3d="model.osgb",
+    max_acceleration_rate=1,
+    max_deceleration_rate=2,
+    role=xosc.Role.police,
+)
+assert ET.tostring(extended_vehicle.get_element(), encoding="unicode") == (
+    '<Vehicle name="car" vehicleCategory="car" mass="2000.0" '
+    'model3d="model.osgb" role="police">'
+    "<BoundingBox>"
+    '<Center x="2.0" y="3.0" z="2.0" />'
+    '<Dimensions width="1.0" length="2.0" height="1.0" />'
+    "</BoundingBox>"
+    '<Performance maxSpeed="50.0" maxDeceleration="8.0" '
+    'maxAcceleration="5.0" maxAccelerationRate="1.0" '
+    'maxDecelerationRate="2.0" />'
+    "<Axles>"
+    '<FrontAxle maxSteering="0.5" wheelDiameter="0.65" '
+    'trackWidth="1.6" positionX="2.8" positionZ="0.35" />'
+    '<RearAxle maxSteering="0.0" wheelDiameter="0.65" '
+    'trackWidth="1.6" positionX="0.0" positionZ="0.35" />'
+    "</Axles></Vehicle>"
+)
+
+xosc.VersionBase().setVersion(minor=1)
+try:
+    extended_vehicle.get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "the role of a vehcile was introduced in OSC 1.1"
+    )
+else:
+    raise AssertionError("vehicle role passed in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=4)
+trailer_vehicle = xosc.Vehicle(
+    "truck",
+    xosc.VehicleCategory.truck,
+    bounding_box,
+    front_axle,
+    rear_axle,
+    50,
+    5,
+    8,
+    trailer="trailer1",
+)
+assert ET.tostring(trailer_vehicle.get_element(), encoding="unicode").endswith(
+    '<Trailer><TrailerRef entityRef="trailer1" /></Trailer></Vehicle>'
+)
+trailer_object = xosc.ScenarioObject("trailer", simple_vehicle)
+trailer_vehicle = xosc.Vehicle(
+    "truck",
+    xosc.VehicleCategory.truck,
+    bounding_box,
+    front_axle,
+    rear_axle,
+    50,
+    5,
+    8,
+    trailer=trailer_object,
+)
+assert xosc.Vehicle.parse(trailer_vehicle.get_element()) == trailer_vehicle
+
+scenario_object = xosc.ScenarioObject(
+    "ego",
+    simple_vehicle,
+    [
+        xosc.CatalogReference("ControllerCatalog", "c1"),
+        xosc.Controller("c2"),
+    ],
+)
+scenario_object_element = scenario_object.get_element()
+assert ET.tostring(scenario_object_element, encoding="unicode") == (
+    '<ScenarioObject name="ego">'
+    + ET.tostring(simple_vehicle.get_element(), encoding="unicode")
+    + "<ObjectController>"
+    '<CatalogReference catalogName="ControllerCatalog" entryName="c1" />'
+    "</ObjectController><ObjectController>"
+    '<Controller name="c2" />'
+    "</ObjectController></ScenarioObject>"
+)
+assert xosc.ScenarioObject.parse(scenario_object_element) == scenario_object
+
+xosc.VersionBase().setVersion(minor=1)
+try:
+    scenario_object.get_element()
+except xosc.OpenSCENARIOVersionError as error:
+    assert str(error) == (
+        "multiple controllers were added in OSC V1.2"
+    )
+else:
+    raise AssertionError("multiple controllers passed in OpenSCENARIO 1.1")
+
+xosc.VersionBase().setVersion(minor=4)
+entities = xosc.Entities()
+assert entities.add_scenario_object(
+    "ego", simple_vehicle, xosc.Controller("ctrl")
+) is entities
+assert entities.add_entity_bytype(
+    "typed", [xosc.ObjectType.vehicle, xosc.ObjectType.pedestrian]
+) is entities
+assert entities.add_entity_byref("referenced", "ego") is entities
+entities_element = entities.get_element()
+entities_xml = ET.tostring(entities_element, encoding="unicode")
+assert entities_xml.index("<ScenarioObject") < entities_xml.index(
+    "<EntitySelection"
+)
+assert len(entities.scenario_objects) == 1
+assert len(entities.entities) == 2
+assert xosc.Entities.parse(entities_element) == entities
+
 print("sg_python XOSC smoke tests passed")

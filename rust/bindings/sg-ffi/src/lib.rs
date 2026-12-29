@@ -163,7 +163,12 @@ pub unsafe extern "C" fn sg_document_set_version(
             XoscFragment::ParameterDeclarations(_)
             | XoscFragment::VariableDeclarations(_)
             | XoscFragment::Axles(_)
-            | XoscFragment::Entity(_) => {
+            | XoscFragment::BoundingBox(_)
+            | XoscFragment::Entity(_)
+            | XoscFragment::Pedestrian(_)
+            | XoscFragment::MiscObject(_)
+            | XoscFragment::Vehicle(_)
+            | XoscFragment::Entities(_) => {
                 document.version = version;
             }
         }
@@ -226,7 +231,12 @@ pub unsafe extern "C" fn sg_document_add_parameter_declaration(
             XoscFragment::FileHeader(_)
             | XoscFragment::VariableDeclarations(_)
             | XoscFragment::Axles(_)
-            | XoscFragment::Entity(_) => {
+            | XoscFragment::BoundingBox(_)
+            | XoscFragment::Entity(_)
+            | XoscFragment::Pedestrian(_)
+            | XoscFragment::MiscObject(_)
+            | XoscFragment::Vehicle(_)
+            | XoscFragment::Entities(_) => {
                 return invalid_argument("document is not a ParameterDeclarations document");
             }
         };
@@ -318,7 +328,12 @@ pub unsafe extern "C" fn sg_document_add_variable_declaration(
             XoscFragment::FileHeader(_)
             | XoscFragment::ParameterDeclarations(_)
             | XoscFragment::Axles(_)
-            | XoscFragment::Entity(_) => {
+            | XoscFragment::BoundingBox(_)
+            | XoscFragment::Entity(_)
+            | XoscFragment::Pedestrian(_)
+            | XoscFragment::MiscObject(_)
+            | XoscFragment::Vehicle(_)
+            | XoscFragment::Entities(_) => {
                 return invalid_argument("document is not a VariableDeclarations document");
             }
         };
@@ -584,7 +599,63 @@ pub unsafe extern "C" fn sg_document_serialize_xml(
                 }
                 Err(error) => return status_from_engine_error(&error),
             },
+            XoscFragment::BoundingBox(bounding_box) => match bounding_box.to_xml() {
+                Ok(xml) => (xml, Vec::new()),
+                Err(error) => return status_from_engine_error(&error),
+            },
             XoscFragment::Entity(entity) => match entity.to_xml(document.version) {
+                Ok(rendered) => {
+                    let (xml, warnings) = rendered.into_parts();
+                    (
+                        xml,
+                        warnings
+                            .iter()
+                            .map(|warning| warning.message().as_bytes().to_vec())
+                            .collect(),
+                    )
+                }
+                Err(error) => return status_from_engine_error(&error),
+            },
+            XoscFragment::Pedestrian(pedestrian) => match pedestrian.to_xml(document.version) {
+                Ok(rendered) => {
+                    let (xml, warnings) = rendered.into_parts();
+                    (
+                        xml,
+                        warnings
+                            .iter()
+                            .map(|warning| warning.message().as_bytes().to_vec())
+                            .collect(),
+                    )
+                }
+                Err(error) => return status_from_engine_error(&error),
+            },
+            XoscFragment::MiscObject(object) => match object.to_xml(document.version) {
+                Ok(rendered) => {
+                    let (xml, warnings) = rendered.into_parts();
+                    (
+                        xml,
+                        warnings
+                            .iter()
+                            .map(|warning| warning.message().as_bytes().to_vec())
+                            .collect(),
+                    )
+                }
+                Err(error) => return status_from_engine_error(&error),
+            },
+            XoscFragment::Vehicle(vehicle) => match vehicle.to_xml(document.version) {
+                Ok(rendered) => {
+                    let (xml, warnings) = rendered.into_parts();
+                    (
+                        xml,
+                        warnings
+                            .iter()
+                            .map(|warning| warning.message().as_bytes().to_vec())
+                            .collect(),
+                    )
+                }
+                Err(error) => return status_from_engine_error(&error),
+            },
+            XoscFragment::Entities(entities) => match entities.to_xml(document.version) {
                 Ok(rendered) => {
                     let (xml, warnings) = rendered.into_parts();
                     (
@@ -763,7 +834,12 @@ unsafe fn parse_document_with_profile(
                     XoscFragment::ParameterDeclarations(_)
                     | XoscFragment::VariableDeclarations(_)
                     | XoscFragment::Axles(_)
-                    | XoscFragment::Entity(_) => OpenScenarioVersion::latest(),
+                    | XoscFragment::BoundingBox(_)
+                    | XoscFragment::Entity(_)
+                    | XoscFragment::Pedestrian(_)
+                    | XoscFragment::MiscObject(_)
+                    | XoscFragment::Vehicle(_)
+                    | XoscFragment::Entities(_) => OpenScenarioVersion::latest(),
                 };
                 let document = Box::into_raw(Box::new(SgDocument {
                     inner: fragment,

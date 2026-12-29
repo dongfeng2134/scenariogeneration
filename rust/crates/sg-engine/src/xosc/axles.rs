@@ -42,6 +42,18 @@ impl Axles {
     }
 
     pub fn to_xml(&self, version: OpenScenarioVersion) -> Result<RenderedXml, Error> {
+        let mut writer = Writer::new(Vec::new());
+        self.write_to(&mut writer, version)?;
+        let xml = String::from_utf8(writer.into_inner())
+            .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))?;
+        Ok(RenderedXml::new(xml, Vec::new()))
+    }
+
+    pub(crate) fn write_to(
+        &self,
+        writer: &mut Writer<Vec<u8>>,
+        version: OpenScenarioVersion,
+    ) -> Result<(), Error> {
         if self.front_axle.is_none() && 1 >= version.major() && 2 >= version.minor() {
             return Err(Error::new(
                 ErrorCode::VersionFeature,
@@ -49,30 +61,30 @@ impl Axles {
             ));
         }
 
-        let mut writer = Writer::new(Vec::new());
         writer
             .write_event(Event::Start(BytesStart::new("Axles")))
             .map_err(|error| Error::xml(format!("failed to write Axles: {error}")))?;
         if let Some(front_axle) = &self.front_axle {
-            front_axle.write_to(&mut writer, "FrontAxle")?;
+            front_axle.write_to(writer, "FrontAxle")?;
         }
-        self.rear_axle.write_to(&mut writer, "RearAxle")?;
+        self.rear_axle.write_to(writer, "RearAxle")?;
         for axle in &self.additional_axles {
-            axle.write_to(&mut writer, "AdditionalAxle")?;
+            axle.write_to(writer, "AdditionalAxle")?;
         }
         writer
             .write_event(Event::End(BytesEnd::new("Axles")))
             .map_err(|error| Error::xml(format!("failed to write Axles: {error}")))?;
 
-        let xml = String::from_utf8(writer.into_inner())
-            .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))?;
-        Ok(RenderedXml::new(xml, Vec::new()))
+        Ok(())
     }
 
     pub fn parse_xml(xml: &str) -> Result<Self, Error> {
         let document = roxmltree::Document::parse(xml)
             .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
-        let root = document.root_element();
+        Self::parse_node(document.root_element())
+    }
+
+    pub(crate) fn parse_node(root: roxmltree::Node<'_, '_>) -> Result<Self, Error> {
         if !root.has_tag_name("Axles") {
             return Err(Error::new(
                 ErrorCode::Xml,

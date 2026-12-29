@@ -100,3 +100,21 @@ into the OpenSCENARIO entity graph.
 
 The next unit should be `BoundingBox` with `Center` and `Dimensions`, which
 unblocks Vehicle, Pedestrian, and MiscObject without mixing their full models.
+
+## Checkpoint 5: entity models and Entities collection
+
+- State: done by `/root` on 2026-12-29 19:33 +08:00
+- Scope:
+  - implement BoundingBox/Center/Dimensions, Pedestrian, MiscObject, Vehicle,
+    DynamicsConstraints, HitchCoupler, CatalogReference, Controller,
+    ExternalObjectReference, ScenarioObject, and Entities;
+  - preserve Python float formatting, category/role version rules, trailer
+    recursion, controller version limits, and tag order;
+  - expose all models through PyO3 and C ABI fragment parse/serialize.
+- Verification:
+  - 11 engine unit tests, 35 engine integration tests, and 9 C ABI tests pass;
+  - Python smoke and differential checks pass for entity models and Entities;
+  - C/C++ headers and the v1.3 dynamic C ABI remain valid.
+
+The next wave should build the Scenario container around these foundations:
+Catalog/RoadNetwork first, then Storyboard/Action/Trigger/Position classes.

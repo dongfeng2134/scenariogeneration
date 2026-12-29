@@ -15,6 +15,7 @@ mod state;
 mod xosc_entities;
 mod xosc_parameters;
 mod xosc_variables;
+mod xosc_vehicles;
 
 create_exception!(
     sg_python,
@@ -107,7 +108,13 @@ impl PyLicense {
 
 #[pyclass(name = "Properties", module = "sg_python.xosc")]
 struct PyProperties {
-    inner: Properties,
+    pub(crate) inner: Properties,
+}
+
+impl PyProperties {
+    pub(crate) fn from_inner(inner: Properties) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -339,6 +346,25 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<xosc_entities::PyObjectType>()?;
     module.add_class::<xosc_entities::PyEntityRef>()?;
     module.add_class::<xosc_entities::PyEntity>()?;
+    module.add_class::<xosc_entities::PyCenter>()?;
+    module.add_class::<xosc_entities::PyDimensions>()?;
+    module.add_class::<xosc_entities::PyBoundingBox>()?;
+    module.add_class::<xosc_entities::PyRole>()?;
+    module.add_class::<xosc_entities::PyPedestrianCategory>()?;
+    module.add_class::<xosc_entities::PyMiscObjectCategory>()?;
+    module.add_class::<xosc_entities::PyPedestrian>()?;
+    module.add_class::<xosc_entities::PyMiscObject>()?;
+    module.add_class::<xosc_vehicles::PyVehicleCategory>()?;
+    module.add_class::<xosc_vehicles::PyControllerType>()?;
+    module.add_class::<xosc_vehicles::PyDynamicsConstraints>()?;
+    module.add_class::<xosc_vehicles::PyHitchCoupler>()?;
+    module.add_class::<xosc_vehicles::PyParameterAssignment>()?;
+    module.add_class::<xosc_vehicles::PyCatalogReference>()?;
+    module.add_class::<xosc_vehicles::PyController>()?;
+    module.add_class::<xosc_vehicles::PyExternalObjectReference>()?;
+    module.add_class::<xosc_vehicles::PyVehicle>()?;
+    module.add_class::<xosc_vehicles::PyScenarioObject>()?;
+    module.add_class::<xosc_vehicles::PyEntities>()?;
     module.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),
@@ -366,6 +392,25 @@ fn sg_python(module: &Bound<'_, PyModule>) -> PyResult<()> {
     xosc.add_class::<xosc_entities::PyObjectType>()?;
     xosc.add_class::<xosc_entities::PyEntityRef>()?;
     xosc.add_class::<xosc_entities::PyEntity>()?;
+    xosc.add_class::<xosc_entities::PyCenter>()?;
+    xosc.add_class::<xosc_entities::PyDimensions>()?;
+    xosc.add_class::<xosc_entities::PyBoundingBox>()?;
+    xosc.add_class::<xosc_entities::PyRole>()?;
+    xosc.add_class::<xosc_entities::PyPedestrianCategory>()?;
+    xosc.add_class::<xosc_entities::PyMiscObjectCategory>()?;
+    xosc.add_class::<xosc_entities::PyPedestrian>()?;
+    xosc.add_class::<xosc_entities::PyMiscObject>()?;
+    xosc.add_class::<xosc_vehicles::PyVehicleCategory>()?;
+    xosc.add_class::<xosc_vehicles::PyControllerType>()?;
+    xosc.add_class::<xosc_vehicles::PyDynamicsConstraints>()?;
+    xosc.add_class::<xosc_vehicles::PyHitchCoupler>()?;
+    xosc.add_class::<xosc_vehicles::PyParameterAssignment>()?;
+    xosc.add_class::<xosc_vehicles::PyCatalogReference>()?;
+    xosc.add_class::<xosc_vehicles::PyController>()?;
+    xosc.add_class::<xosc_vehicles::PyExternalObjectReference>()?;
+    xosc.add_class::<xosc_vehicles::PyVehicle>()?;
+    xosc.add_class::<xosc_vehicles::PyScenarioObject>()?;
+    xosc.add_class::<xosc_vehicles::PyEntities>()?;
     xosc.add(
         "OpenSCENARIOVersionError",
         module.py().get_type::<OpenSCENARIOVersionError>(),

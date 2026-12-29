@@ -327,7 +327,7 @@ impl PyValueConstraintGroup {
 #[pyclass(name = "Parameter", module = "sg_python.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyParameter {
-    inner: Parameter,
+    pub(crate) inner: Parameter,
 }
 
 #[pymethods]
@@ -406,7 +406,13 @@ impl PyParameter {
 
 #[pyclass(name = "ParameterDeclarations", module = "sg_python.xosc")]
 pub(crate) struct PyParameterDeclarations {
-    inner: ParameterDeclarations,
+    pub(crate) inner: ParameterDeclarations,
+}
+
+impl PyParameterDeclarations {
+    pub(crate) fn from_inner(inner: ParameterDeclarations) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -460,6 +466,16 @@ impl PyParameterDeclarations {
             .extract::<PyRef<'_, Self>>()
             .map(|other| self.inner == other.inner)
             .unwrap_or(false)
+    }
+
+    #[getter]
+    fn parameters(&self) -> Vec<PyParameter> {
+        self.inner
+            .parameters()
+            .iter()
+            .cloned()
+            .map(|inner| PyParameter { inner })
+            .collect()
     }
 }
 
