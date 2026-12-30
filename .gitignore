@@ -1,10 +1,12 @@
 build/
 target/
+dist/
 .venv/
 *venv/
 *.egg
 *.egg-info
 *.idea
+__pycache__/
 *.pyc
 *.pyo
 *.xodr

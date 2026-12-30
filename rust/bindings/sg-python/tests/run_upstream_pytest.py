@@ -41,4 +41,9 @@ if __name__ == "__main__":
     install_compatibility_aliases(extension)
     workspace = pathlib.Path(__file__).resolve().parents[4]
     sys.path.insert(0, str(workspace))
-    raise SystemExit(pytest.main(sys.argv[1:]))
+    pytest_args = list(sys.argv[1:])
+    if not any(
+        value == "tests" or value.startswith("tests/") for value in pytest_args
+    ):
+        pytest_args.append("tests")
+    raise SystemExit(pytest.main(pytest_args))

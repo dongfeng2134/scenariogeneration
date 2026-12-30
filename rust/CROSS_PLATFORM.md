@@ -21,20 +21,20 @@ verification; OrbStack was not required for the accepted result.
 | --- | --- | --- | --- | --- |
 | `cargo fmt --all -- --check` | pass | pass | pass | pass |
 | Clippy, all targets, warnings denied | pass | pass | pass | pass |
-| `cargo test --workspace` | 192 passed | 192 passed | 192 passed | 192 passed |
+| `cargo test --workspace` | 193 passed | 193 passed | 193 passed | 193 passed |
 | C and C++ ABI smoke | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 |
 | Python compatibility suite | 1918 passed | 1918 passed | 1918 passed | 1918 passed |
-| CLI integration tests | 6 passed | 6 passed | 6 passed | 6 passed |
+| CLI integration tests | 7 passed | 7 passed | 7 passed | 7 passed |
 | CLI command smoke | pass | pass | pass | pass |
 | wheel tag | `win_amd64` | `manylinux_2_35_x86_64` | `macosx_11_0_arm64` | `manylinux_2_35_aarch64` |
 | wheel contents | 7 entries, 0 `.py`, 1 `.pyd` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` |
 | isolated wheel import | pass | pass | pass | pass |
 
 Python warnings are expected upstream deprecation and roadmark-loop warnings:
-68 in a normal single-process run, including the final Kiri run. Kiri used
-`-n 1` for the final native compatibility run because the upstream tests
-mutate the process-global `VersionBase`; higher xdist worker counts can cause
-cross-test state coupling. There were no failures.
+68 in a normal single-process run, including the final Kiri run. Kiri used a
+single pytest worker for the final native compatibility run because the
+upstream tests mutate the process-global `VersionBase`; higher xdist worker
+counts can cause cross-test state coupling. There were no failures.
 
 The WSL `cargo package -p sg-engine --allow-dirty --offline` check also passed,
 confirming that the core package builds from its own Rust files and embedded
@@ -49,6 +49,7 @@ scenariogeneration version --json
 scenariogeneration xodr straight-road ... --output <file>
 scenariogeneration validate <file> --kind xodr --json
 scenariogeneration validate-many <file> <file> --kind xodr --json
+scenariogeneration skill install --dest <directory>
 scenariogeneration inspect <file> --json
 scenariogeneration format <file> --check
 ```
@@ -61,6 +62,8 @@ already stable under `format --check`. The CLI test suite also verifies:
 - malformed XML exits `2`;
 - `validate-many` returns one array with per-file `exit_code` and the highest
   overall exit code;
+- `skill install` writes `SKILL.md` and its `references/` files, requires
+  `--force` to update an existing installation, and honors `CODEX_HOME`;
 - `format --check` detects a mismatch and `--in-place` makes it stable;
 - `version --json` publishes supported standards and commands.
 
@@ -83,7 +86,7 @@ uv run --isolated --no-project --python 3.12 --with pytest \
   --with-requirements requirements.txt \
   python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
 uv run --isolated --no-project --python 3.12 --with maturin \
-  maturin build --profile dev --out rust/target/wheels
+  maturin build --profile dist --out dist
 ```
 
 On WSL, run the same commands inside the Ubuntu distribution. On macOS, run
@@ -107,9 +110,12 @@ header pass with the engine, feeds the validator from memory, and adds
 `cargo bench -p sg-engine --bench performance` is the lightweight regression
 command.
 
-## Release boundary
+## Automated CI and release boundary
 
-This record proves local build, test, ABI, wheel, CLI, and import behavior on
-the four targets. It does not claim signed release artifacts, registry
-publication, or automated CI configuration. Those remain release-engineering
-steps after human acceptance.
+`.github/workflows/rust.yml` runs the same check set natively on Windows
+x86_64, Linux x86_64, Linux ARM64, and macOS arm64, builds versioned wheels
+and CLI/FFI archives, smoke-tests the packaged CLI, and assembles the Skill
+archives, `sg-engine` crate, and `SHA256SUMS`. A `v*` tag creates or updates
+the GitHub Release. This record plus CI proves local artifacts and the release
+layout; PyPI publication remains opt-in through repository-side Trusted
+Publishing configuration, and signed installers/notarization are not claimed.

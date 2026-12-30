@@ -183,6 +183,71 @@ fn format_check_detects_and_rewrites_unformatted_xml() {
 }
 
 #[test]
+fn skill_install_writes_managed_files_and_requires_force() {
+    let root = temp_path("skill-install");
+    let custom = root.join("custom-skill");
+    let custom_text = custom.to_str().expect("temp path is UTF-8");
+
+    let installed = run(&["skill", "install", "--dest", custom_text]);
+    assert!(installed.status.success());
+    assert!(custom.join("SKILL.md").is_file());
+    assert!(custom.join("references/cli.md").is_file());
+    assert!(custom.join("references/library.md").is_file());
+    let skill = fs::read_to_string(custom.join("SKILL.md")).expect("read installed skill");
+    assert!(skill.contains("scenariogeneration skill install"));
+
+    let duplicate = run(&["skill", "install", "--dest", custom_text]);
+    assert_eq!(duplicate.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&duplicate.stderr);
+    assert!(stderr.contains("--force"));
+
+    let forced = run(&["skill", "install", "--dest", custom_text, "--force"]);
+    assert!(forced.status.success());
+
+    let codex_home = root.join("codex-home");
+    let codex = Command::new(env!("CARGO_BIN_EXE_scenariogeneration"))
+        .args(["skill", "install", "--agent", "codex"])
+        .env("CODEX_HOME", &codex_home)
+        .output()
+        .expect("CLI should start");
+    assert!(codex.status.success());
+    assert!(
+        codex_home
+            .join("skills")
+            .join("scenariogeneration")
+            .join("SKILL.md")
+            .is_file()
+    );
+
+    let all_codex_home = root.join("all-codex-home");
+    let all_claude_home = root.join("all-claude-home");
+    let all = Command::new(env!("CARGO_BIN_EXE_scenariogeneration"))
+        .args(["skill", "install", "--agent", "all"])
+        .env("CODEX_HOME", &all_codex_home)
+        .env("CLAUDE_CONFIG_DIR", &all_claude_home)
+        .output()
+        .expect("CLI should start");
+    assert!(all.status.success());
+    assert!(
+        all_codex_home
+            .join("skills")
+            .join("scenariogeneration")
+            .join("SKILL.md")
+            .is_file()
+    );
+    assert!(
+        all_claude_home
+            .join("skills")
+            .join("scenariogeneration")
+            .join("references")
+            .join("cli.md")
+            .is_file()
+    );
+
+    fs::remove_dir_all(root).expect("clean skill test directory");
+}
+
+#[test]
 fn version_json_lists_supported_standards_and_commands() {
     let result = run(&["version", "--json"]);
     assert!(result.status.success());
@@ -196,5 +261,12 @@ fn version_json_lists_supported_standards_and_commands() {
             .expect("commands is an array")
             .iter()
             .any(|command| command == "validate-many")
+    );
+    assert!(
+        value["commands"]
+            .as_array()
+            .expect("commands is an array")
+            .iter()
+            .any(|command| command == "skill install")
     );
 }

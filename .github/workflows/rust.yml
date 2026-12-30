@@ -1,0 +1,263 @@
+name: Rust CI and release
+
+on:
+  push:
+    branches:
+      - Rust
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - ".github/workflows/rust.yml"
+      - "rust/**"
+      - "skills/**"
+      - "pyproject.toml"
+      - "requirements.txt"
+      - "README.md"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Create or update the GitHub Release for this version"
+        type: boolean
+        default: false
+      publish_pypi:
+        description: "Publish wheels through PyPI Trusted Publishing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test release packaging scripts
+        run: python rust/scripts/test_package_release.py -v
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version="$(python rust/scripts/package_release.py version)"
+          test "v${version}" = "${GITHUB_REF_NAME}"
+      - name: Check formatting
+        run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+      - name: Clippy
+        run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
+      - name: Verify self-contained crate package
+        run: cargo package --manifest-path rust/Cargo.toml -p sg-engine --locked
+
+  python-compat:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: win-x86_64
+          - runner: ubuntu-22.04
+            platform: linux-x86_64
+          - runner: ubuntu-22.04-arm
+            platform: linux-aarch64
+          - runner: macos-15
+            platform: macos-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python compatibility dependencies
+        run: python -m pip install pytest -r requirements.txt
+      - name: Build native Python extension
+        run: cargo build --manifest-path rust/Cargo.toml --locked -p sg-python
+      - name: Run Python compatibility suite
+        run: python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+
+  package:
+    needs: verify
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: win-x86_64
+          - runner: ubuntu-22.04
+            platform: linux-x86_64
+          - runner: ubuntu-22.04-arm
+            platform: linux-aarch64
+          - runner: macos-15
+            platform: macos-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install maturin
+        run: python -m pip install maturin==1.17.3
+      - name: Build Python wheel
+        run: maturin build --profile dist --locked --out dist/wheels
+      - name: Build CLI and C ABI
+        run: |
+          cargo build --manifest-path rust/Cargo.toml --locked --profile dist -p sg-cli
+          cargo build --manifest-path rust/Cargo.toml --locked --profile dist -p sg-ffi
+      - name: Package CLI and C ABI archives
+        run: >-
+          python rust/scripts/package_release.py package
+          --platform ${{ matrix.platform }}
+          --build-dir rust/target/dist
+          --output dist/native
+      - name: Smoke-test packaged CLI
+        run: >-
+          python rust/scripts/smoke_cli.py
+          --platform ${{ matrix.platform }}
+          --build-dir rust/target/dist
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: sg-wheel-${{ matrix.platform }}
+          path: dist/wheels/*.whl
+          if-no-files-found: error
+      - name: Upload CLI and C ABI archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: sg-native-${{ matrix.platform }}
+          path: dist/native/*
+          if-no-files-found: error
+
+  bundle:
+    needs: package
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sg-wheel-*
+          merge-multiple: true
+          path: dist
+      - name: Download native archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sg-native-*
+          merge-multiple: true
+          path: dist
+      - name: Package Agent Skill archives
+        run: python rust/scripts/package_release.py skill --output dist
+      - name: Package Rust source crate
+        run: |
+          cargo package --manifest-path rust/Cargo.toml -p sg-engine --locked
+          python rust/scripts/package_release.py crate --output dist
+      - name: Generate SHA256SUMS
+        run: python rust/scripts/package_release.py checksums --output dist
+      - name: Upload complete release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenariogeneration-dist
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: bundle
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: scenariogeneration-dist
+          path: dist
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(python rust/scripts/package_release.py version)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            tag="${GITHUB_REF_NAME}"
+          else
+            tag="v${version}"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            gh release create "$tag" dist/* \
+              --verify-tag \
+              --title "scenariogeneration ${version}" \
+              --generate-notes
+          else
+            gh release create "$tag" dist/* \
+              --target "${GITHUB_SHA}" \
+              --title "scenariogeneration ${version}" \
+              --generate-notes
+          fi
+
+  publish-pypi:
+    needs: package
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_PYPI == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_pypi)
+    runs-on: ubuntu-22.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/scenariogeneration
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sg-wheel-*
+          merge-multiple: true
+          path: dist
+      - name: Publish wheels to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist

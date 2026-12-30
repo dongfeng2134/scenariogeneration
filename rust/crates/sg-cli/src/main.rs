@@ -1,12 +1,28 @@
 use std::fs;
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use sg_engine::format::{compact_xml, pretty_xml};
 use sg_engine::xodr::{LaneSide, Line, OpenDrive, create_road, std_roadmark_solid};
+
+const SKILL_NAME: &str = "scenariogeneration";
+const SKILL_FILES: &[(&str, &str)] = &[
+    (
+        "SKILL.md",
+        include_str!("../../../../skills/scenariogeneration/SKILL.md"),
+    ),
+    (
+        "references/cli.md",
+        include_str!("../../../../skills/scenariogeneration/references/cli.md"),
+    ),
+    (
+        "references/library.md",
+        include_str!("../../../../skills/scenariogeneration/references/library.md"),
+    ),
+];
 
 #[derive(Debug, Parser)]
 #[command(
@@ -33,6 +49,11 @@ enum Command {
     Xodr {
         #[command(subcommand)]
         command: XodrCommand,
+    },
+    /// Install or update the bundled Agent Skill.
+    Skill {
+        #[command(subcommand)]
+        command: SkillCommand,
     },
     /// Print CLI, engine, and supported-standard information.
     Version(VersionArgs),
@@ -99,6 +120,32 @@ struct FormatArgs {
 enum XodrCommand {
     /// Create a one-road OpenDRIVE document and validate it.
     StraightRoad(StraightRoadArgs),
+}
+
+#[derive(Debug, Subcommand)]
+enum SkillCommand {
+    /// Install the bundled scenariogeneration Agent Skill.
+    Install(SkillInstallArgs),
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum SkillAgent {
+    Codex,
+    Claude,
+    All,
+}
+
+#[derive(Debug, Args)]
+struct SkillInstallArgs {
+    /// Install for Codex (default), Claude, or both.
+    #[arg(long, value_enum, conflicts_with = "dest")]
+    agent: Option<SkillAgent>,
+    /// Exact destination directory for the skill.
+    #[arg(long, value_name = "DIR")]
+    dest: Option<String>,
+    /// Overwrite managed files in an existing installation.
+    #[arg(long)]
+    force: bool,
 }
 
 #[derive(Debug, Args)]
@@ -193,6 +240,9 @@ fn run(cli: Cli) -> Result<u8, String> {
         Command::Format(args) => format_xml(args),
         Command::Xodr { command } => match command {
             XodrCommand::StraightRoad(args) => straight_road(args),
+        },
+        Command::Skill { command } => match command {
+            SkillCommand::Install(args) => install_skill(args),
         },
         Command::Version(args) => version(args),
     }
@@ -454,6 +504,84 @@ fn straight_road(args: StraightRoadArgs) -> Result<u8, String> {
     Ok(0)
 }
 
+fn install_skill(args: SkillInstallArgs) -> Result<u8, String> {
+    let destinations = if let Some(destination) = args.dest {
+        vec![PathBuf::from(destination)]
+    } else {
+        match args.agent.unwrap_or(SkillAgent::Codex) {
+            SkillAgent::Codex => vec![agent_skill_destination("CODEX_HOME", ".codex", "Codex")?],
+            SkillAgent::Claude => vec![agent_skill_destination(
+                "CLAUDE_CONFIG_DIR",
+                ".claude",
+                "Claude",
+            )?],
+            SkillAgent::All => vec![
+                agent_skill_destination("CODEX_HOME", ".codex", "Codex")?,
+                agent_skill_destination("CLAUDE_CONFIG_DIR", ".claude", "Claude")?,
+            ],
+        }
+    };
+    for destination in &destinations {
+        if destination.exists() {
+            if !destination.is_dir() {
+                return Err(format!(
+                    "skill destination `{}` is not a directory",
+                    destination.display()
+                ));
+            }
+            if !args.force {
+                return Err(format!(
+                    "skill is already installed at `{}`; pass --force to update it",
+                    destination.display()
+                ));
+            }
+        }
+    }
+    for destination in &destinations {
+        for (relative, content) in SKILL_FILES {
+            let path = destination.join(relative);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| format!("failed to create `{}`: {error}", parent.display()))?;
+            }
+            fs::write(&path, content)
+                .map_err(|error| format!("failed to write `{}`: {error}", path.display()))?;
+        }
+        println!(
+            "installed scenariogeneration skill to {}",
+            destination.display()
+        );
+    }
+    Ok(0)
+}
+
+fn agent_skill_destination(
+    environment: &str,
+    default_directory: &str,
+    agent: &str,
+) -> Result<PathBuf, String> {
+    let config_root = std::env::var_os(environment)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home_dir().map(|home| home.join(default_directory)))
+        .ok_or_else(|| {
+            format!("could not determine the {agent} configuration directory; pass --dest <DIR>")
+        })?;
+    Ok(config_root.join("skills").join(SKILL_NAME))
+}
+
+fn home_dir() -> Option<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .into_iter()
+        .find_map(|name| std::env::var_os(name).filter(|value| !value.is_empty()))
+        .map(PathBuf::from)
+        .or_else(|| {
+            let mut home = PathBuf::from(std::env::var_os("HOMEDRIVE")?);
+            home.push(std::env::var_os("HOMEPATH")?);
+            Some(home)
+        })
+}
+
 fn version(args: VersionArgs) -> Result<u8, String> {
     let value = json!({
         "name": "scenariogeneration",
@@ -463,7 +591,7 @@ fn version(args: VersionArgs) -> Result<u8, String> {
             "xosc": ["1.0", "1.1", "1.2", "1.3.1", "1.4"],
             "xodr": ["1.8", "1.9"]
         },
-        "commands": ["validate", "validate-many", "inspect", "format", "xodr straight-road", "version"]
+        "commands": ["validate", "validate-many", "inspect", "format", "xodr straight-road", "skill install", "version"]
     });
     if args.json {
         print_json(value)?;

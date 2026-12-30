@@ -34,6 +34,7 @@ road networks, while either XML format can also be used independently.
 - PyO3 extension and compatibility tests: `rust/bindings/sg-python/`
 - Performance regression benchmark: `rust/crates/sg-engine/benches/performance.rs`
 - Agent Skill and references: `skills/scenariogeneration/`
+- Release artifacts, installation, and Agent Skill setup: [rust/RELEASE.md](rust/RELEASE.md)
 - Architecture: [rust/ARCHITECTURE.md](rust/ARCHITECTURE.md)
 - Decisions: [rust/DECISIONS.md](rust/DECISIONS.md)
 - Build quickstart: [rust/README.md](rust/README.md)
@@ -66,16 +67,25 @@ tracked in [rust/MAP.md](rust/MAP.md).
 
 ## Getting Started
 
-This branch ships a native `abi3` Python extension built from Rust. After
-building the wheel as shown below, install that wheel in a clean environment:
+This branch ships a native `abi3` Python extension built from Rust. If your
+index serves this build under the `scenariogeneration` distribution name
+(which requires control of the PyPI project or a private index), install it
+directly:
 
 ```powershell
-pip install <path-to-scenariogeneration-wheel>.whl
+pip install scenariogeneration
 ```
 
-The built wheel contains only the native extension and package metadata. It
-does not install or import the reference Python implementation. Publishing the
-Rust wheel to PyPI is a release step and is not performed by this change.
+Otherwise, install the wheel asset matching the current platform:
+
+```powershell
+pip install scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl
+```
+
+The wheel contains only the native extension and package metadata. It does not
+install or import the reference Python implementation. GitHub Release assets
+also include per-platform CLI and C/C++ archives, a standalone Agent Skill,
+the `sg-engine` crate, and `SHA256SUMS`.
 
 ### Prerequisites
 
@@ -85,10 +95,10 @@ wheel additionally requires maturin.
 
 ### Installing
 
-Install a locally built wheel:
+Install a locally built release wheel:
 
 ```powershell
-pip install rust/target/wheels/scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl
+pip install dist/scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl
 ```
 
 ### Building from source
@@ -110,7 +120,10 @@ uv run --isolated --no-project --python 3.12 --with pytest `
 
 # Pure-native wheel
 uv run --isolated --no-project --python 3.12 --with maturin `
-  maturin build --profile dev --out rust/target/wheels
+  maturin build --profile dist --out dist
+
+# Release packaging helper tests
+uv run --isolated --no-project --python 3.12 python rust/scripts/test_package_release.py -v
 ```
 
 For C/C++ consumers, build with
@@ -128,6 +141,7 @@ $scg = ".\rust\target\debug\scenariogeneration.exe"
 & $scg validate-many input.xodr other.xosc --json
 & $scg format input.xodr --check
 & $scg xodr straight-road --name demo --id 1 --length 100 --output demo.xodr
+& $scg skill install --agent codex
 ```
 
 Exit code `0` means success, `1` means schema-invalid or formatting differs,
@@ -137,6 +151,13 @@ ships an Agent Skill at
 uses the CLI for deterministic file work and the Rust/Python/C APIs for
 complex authoring. MCP is deferred because these local workflows do not need
 an additional daemon or transport layer.
+
+After installing the CLI, `scenariogeneration skill install --agent codex`
+installs or updates the Skill in `$CODEX_HOME/skills/scenariogeneration`
+(default `~/.codex/skills/scenariogeneration`). Use `--agent claude`,
+`--agent all`, or `--dest <DIR>` for other targets. See
+[rust/RELEASE.md](rust/RELEASE.md#agent-skill) for standalone archive and
+GitHub installer options.
 
 For multiple files, `validate-many` validates them in one process and reuses
 the compiled schema cache. Its JSON output is an array with per-file

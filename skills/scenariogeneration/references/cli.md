@@ -118,3 +118,20 @@ scenariogeneration version [--json]
 ```
 
 Reports CLI/engine version, supported standards, and top-level commands.
+
+## `skill install`
+
+```text
+scenariogeneration skill install
+  [--agent codex|claude|all] [--dest <DIR>] [--force]
+```
+
+- Installs or updates the bundled `scenariogeneration` Agent Skill.
+- Default `--agent codex` writes to `$CODEX_HOME/skills/scenariogeneration`,
+  or `~/.codex/skills/scenariogeneration` when `CODEX_HOME` is unset.
+- `--agent claude` writes to `$CLAUDE_CONFIG_DIR/skills/scenariogeneration`,
+  or `~/.claude/skills/scenariogeneration` when `CLAUDE_CONFIG_DIR` is unset.
+- `--agent all` installs for both agents; `--dest <DIR>` installs the managed
+  files into an explicit skill directory.
+- Existing installations are not overwritten unless `--force` is passed.
+- An installed or updated Skill becomes available on the next agent turn.

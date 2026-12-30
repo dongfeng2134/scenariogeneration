@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "sg-cli"
-version = "0.1.0"
+version = "0.16.7"
 dependencies = [
  "clap",
  "roxmltree",
@@ -1128,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "sg-engine"
-version = "0.1.0"
+version = "0.16.7"
 dependencies = [
  "chrono",
  "quick-xml",
@@ -1138,14 +1138,14 @@ dependencies = [
 
 [[package]]
 name = "sg-ffi"
-version = "0.1.0"
+version = "0.16.7"
 dependencies = [
  "sg-engine",
 ]
 
 [[package]]
 name = "sg-python"
-version = "0.1.0"
+version = "0.16.7"
 dependencies = [
  "pyo3",
  "pyo3-build-config",

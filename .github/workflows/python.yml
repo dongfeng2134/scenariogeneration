@@ -1,4 +1,4 @@
-name: Python checks
+name: Python and example checks
 
 on:
   push:

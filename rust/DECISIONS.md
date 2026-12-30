@@ -223,3 +223,36 @@ bounded by the roughly 0.1s process-creation floor plus schema compilation;
 it is not advertised as a large single-run speedup. The CLI, Agent Skill, and
 docs direct multi-file workflows to `validate-many`, while stdin and one-file
 workflows retain `validate`.
+
+## ADR-013: Versioned native artifacts, release CI, and installable Skill
+
+Status: accepted (2026-12-30)
+
+Context: The verified outputs were still scattered under `target/`:
+Python wheels used the project version `0.16.7`, Rust crates and the CLI
+reported `0.1.0`, wheels were built with the debug profile, CLI and FFI outputs
+had no platform archive layout, and the repository only carried the Skill
+directory without an installation command. The existing CI workflow was
+oriented to the upstream Python source tree and did not build or publish the
+Rust artifacts.
+
+Decision: Use one product version (`0.16.7`) in `pyproject.toml` and the Cargo
+workspace, add a stripped `dist` release profile, and centralize archive
+generation in `rust/scripts/package_release.py`. Build Python wheels, CLI
+archives, and C/C++ FFI archives natively on Windows x86_64, Linux x86_64,
+Linux ARM64, and macOS arm64. Bundle those with standalone Skill archives,
+the `sg-engine` crate, and `SHA256SUMS`. A `v*` tag publishes one GitHub
+Release; PyPI publishing is optional and uses Trusted Publishing.
+
+Embed the runtime Skill files in `sg-cli` and expose
+`scenariogeneration skill install` with Codex, Claude, combined, explicit
+destination, and update modes. Also publish standalone Skill archives for
+users who do not install the CLI.
+
+Consequences: Release artifacts have consistent names, versions, archive
+layouts, checksums, and repeatable CI builds. Skill installation no longer
+depends on locating a repository directory or manually copying files.
+Native executables and libraries remain per-platform artifacts, and the
+supported platform matrix stays Windows x64, Linux x64/ARM64, and macOS arm64.
+PyPI publication requires repository-side Trusted Publishing configuration;
+the release workflow does not store a long-lived PyPI token.

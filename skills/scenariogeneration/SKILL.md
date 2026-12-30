@@ -15,6 +15,34 @@ three equivalent entry points over the same domain core:
 The embedded XSD schemas are the validation source of truth. Do not weaken or
 replace schema validation with regular expressions or ad-hoc checks.
 
+## Install or update
+
+When the `scenariogeneration` CLI is already installed, install this Skill
+with one command:
+
+```powershell
+scenariogeneration skill install --agent codex
+```
+
+Use `--agent claude`, `--agent all`, or `--dest <DIR>` for another target.
+Re-running with `--force` updates the managed Skill files. Codex installs to
+`$CODEX_HOME/skills/scenariogeneration` (`~/.codex/skills/...` by default);
+Claude installs to `$CLAUDE_CONFIG_DIR/skills/scenariogeneration`
+(`~/.claude/skills/...` by default). An installed Skill becomes available on
+the next agent turn.
+
+From a repository checkout, install the CLI first:
+
+```powershell
+cargo install --path rust/crates/sg-cli --locked
+scenariogeneration skill install --agent codex
+```
+
+Release archives provide the same Skill separately as
+`scenariogeneration-skill-<version>.zip` / `.tar.gz`; extract its
+`scenariogeneration/` directory into the agent's skills directory when the CLI
+is not installed.
+
 ## Choose the right surface
 
 1. **Inspect, validate, or format existing files:** use the CLI.
@@ -29,12 +57,11 @@ replace schema validation with regular expressions or ad-hoc checks.
 Build the CLI from the repository root when it is not already installed:
 
 ```powershell
-cargo build --manifest-path rust/Cargo.toml -p sg-cli
+cargo install --path rust/crates/sg-cli --locked
 ```
 
-The debug executable is `rust/target/debug/scenariogeneration` (`.exe` on
-Windows). For installation, use
-`cargo install --path rust/crates/sg-cli`.
+For repository-local testing, the debug executable is
+`rust/target/debug/scenariogeneration` (`.exe` on Windows).
 
 ## CLI workflow
 

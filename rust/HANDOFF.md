@@ -33,13 +33,13 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | --- | --- |
 | Rust formatting (`cargo fmt --all -- --check`) | passed on all four targets |
 | Rust Clippy (`--workspace --all-targets -- -D warnings`) | passed on all four targets |
-| `cargo test --manifest-path rust/Cargo.toml --workspace` | 192 passed on all four targets |
+| `cargo test --manifest-path rust/Cargo.toml --workspace` | 193 passed on all four targets |
 | `cargo package -p sg-engine --allow-dirty --offline` | passed without the Python tree |
 | Python compatibility suite (`run_upstream_pytest.py`) | 1918 passed on all four targets |
 | Native Python smoke (`smoke.py`) | passed |
 | C/C++ header syntax and runtime smoke | C=0, C++=0 on all four targets |
-| CLI integration tests | 6 passed on all four targets |
-| CLI command smoke (`version`, generate, validate, validate-many, inspect, format) | passed on all four targets |
+| CLI integration tests | 7 passed on all four targets |
+| CLI command smoke (`version`, generate, validate, validate-many, skill install, inspect, format) | passed on all four targets |
 | maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
 | isolated wheel import outside repository | passed on all four targets |
 | Agent Skill content and reference links | present, mutually consistent, and exercised with CLI scenarios |
@@ -95,7 +95,7 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 ## Artifacts produced during verification
 
 - PyO3 extension: `rust/target/debug/scenariogeneration.dll`
-- maturin wheel: `rust/target/wheels/scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl`
+- release wheel: `dist/scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl`
 - macOS wheel: `macosx_11_0_arm64` tag, 7 entries, 0 `.py`, 1 `.so`
 - WSL wheel: `manylinux_2_35_x86_64` tag, 7 entries, 0 `.py`, 1 `.so`
 - Kiri ARM64 wheel: `manylinux_2_35_aarch64` tag, 7 entries, 0 `.py`, 1 `.so`
@@ -104,9 +104,39 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 - CLI executable: `rust/target/debug/scenariogeneration` (`scenariogeneration.exe`
   on Windows)
 - Agent Skill: `skills/scenariogeneration/SKILL.md`
+- Standalone Skill archives: `scenariogeneration-skill-0.16.7.zip` and `.tar.gz`
+- Standard release bundle (ignored locally, uploaded by CI): `dist/`
 - Public headers:
   - `rust/bindings/sg-ffi/include/sg/sg.h`
   - `rust/bindings/sg-ffi/include/sg/sg.hpp`
+
+## Distribution and Skill installation
+
+The distribution design is documented in [RELEASE.md](RELEASE.md) and
+automated by `.github/workflows/rust.yml`. A pushed `v*` tag runs the native
+compatibility matrix, builds Python wheels, CLI archives, C/C++ FFI archives,
+standalone Skill archives, and the `sg-engine` crate, generates `SHA256SUMS`,
+and creates or updates the GitHub Release. PyPI publishing is optional through
+Trusted Publishing when `PUBLISH_PYPI=true` and the repository controls the
+`scenariogeneration` PyPI project; otherwise distribute wheels through an
+internal index or the GitHub Release assets.
+
+The CLI embeds the runtime Skill files and supports:
+
+```powershell
+scenariogeneration skill install --agent codex
+scenariogeneration skill install --agent claude
+scenariogeneration skill install --agent all
+scenariogeneration skill install --dest C:\path\to\scenariogeneration
+scenariogeneration skill install --agent codex --force
+```
+
+`--agent codex` targets `$CODEX_HOME/skills/scenariogeneration` (default
+`~/.codex/skills/scenariogeneration`); Claude uses
+`$CLAUDE_CONFIG_DIR/skills/scenariogeneration` (default
+`~/.claude/skills/scenariogeneration`). Standalone Skill archives are included
+for environments without the CLI. An installed Skill becomes available on the
+next agent turn.
 
 ## Human acceptance checklist
 
@@ -118,7 +148,7 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
    cargo test --manifest-path rust/Cargo.toml --workspace
    ```
 
-   Expected: formatting and Clippy succeed; 192 workspace tests pass.
+   Expected: formatting and Clippy succeed; 193 workspace tests pass.
 
 2. Verify the CLI and the three exit-code classes:
 
@@ -130,15 +160,17 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
      --output "$env:TEMP\demo.xodr"
    & $scg validate "$env:TEMP\demo.xodr" --kind xodr --json
    & $scg validate-many "$env:TEMP\demo.xodr" "$env:TEMP\demo.xodr" --kind xodr --json
+   & $scg skill install --dest "$env:TEMP\sg-skill"
    & $scg inspect "$env:TEMP\demo.xodr" --json
    & $scg format "$env:TEMP\demo.xodr" --check
    ```
 
-   Expected: `version` lists the two standards and six commands; the road is
+   Expected: `version` lists the two standards and seven commands; the road is
    generated and reports `"valid": true`; `validate-many` returns a two-item
-   array with `"exit_code": 0`; the file inspects as OpenDRIVE 1.9 and
-   `format --check` exits `0`. Exit `1` means schema-invalid or formatting
-   differs; exit `2` means I/O, usage, XML parse, or engine failure.
+   array with `"exit_code": 0`; `skill install` writes `SKILL.md` and
+   `references/`; the file inspects as OpenDRIVE 1.9 and `format --check`
+   exits `0`. Exit `1` means schema-invalid or formatting differs; exit `2`
+   means I/O, usage, XML parse, or engine failure.
 
 3. Verify the Agent Skill entry point:
 
@@ -179,7 +211,7 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 
    ```powershell
    uv run --isolated --no-project --python 3.12 --with maturin `
-     maturin build --profile dev --out rust/target/wheels
+     maturin build --profile dist --out dist
    ```
 
    Expected: one `scenariogeneration-...whl` is produced. Inspect its entries
@@ -189,7 +221,7 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 7. Verify the wheel from a clean environment outside the repository:
 
    ```powershell
-   $wheel = (Get-ChildItem rust\target\wheels\scenariogeneration-*.whl |
+   $wheel = (Get-ChildItem dist\scenariogeneration-*.whl |
      Select-Object -First 1).FullName
    Set-Location $env:TEMP
    uv run --isolated --no-project --python 3.12 --with $wheel python -c `
@@ -241,8 +273,9 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 - The original Python package tree and tests remain in the repository as
   reference material. Do not make Rust crates or the wheel import them.
 - Cross-platform build and test verification is complete for Windows x86_64,
-  WSL Linux x86_64, macOS arm64, and Linux ARM64. Signed release publishing,
-  package registries, and CI automation remain release follow-up work.
+  WSL Linux x86_64, macOS arm64, and Linux ARM64. `.github/workflows/rust.yml`
+  automates the native compatibility matrix and release bundle; publishing to
+  PyPI still requires repository-side Trusted Publishing configuration.
 
 ## Documentation index
 

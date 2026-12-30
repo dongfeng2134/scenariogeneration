@@ -123,6 +123,8 @@ shell-capable agents. Its bounded command set covers deterministic file work:
   modes, and a non-mutating `--check`;
 - `xodr straight-road`: generate, adjust, serialize, and schema-validate a
   minimal OpenDRIVE road;
+- `skill install`: copy the embedded runtime Agent Skill into Codex, Claude,
+  or an explicit directory without requiring the source checkout;
 - `version`: CLI/engine version, supported standards, and command inventory.
 
 Exit codes are part of the CLI contract: `0` for success, `1` for a schema
@@ -143,6 +145,22 @@ MCP is deliberately deferred by ADR-010. The current local, file-oriented
 workflows do not need a daemon, transport, or additional deployment surface.
 If a remote or non-shell client later requires MCP, it can wrap the same
 engine or CLI without duplicating domain behavior.
+
+### Release packaging and CI
+
+`rust/scripts/package_release.py` is the single packaging implementation for
+CLI archives, C/C++ FFI archives, standalone Agent Skill archives, the
+`sg-engine` crate copy, and `SHA256SUMS`. It verifies that `pyproject.toml`
+and the Cargo workspace share one product version. Native CLI and FFI
+archives are emitted per operating system and CPU architecture; Python uses
+standard `cp39-abi3-<platform>` wheels.
+
+`.github/workflows/rust.yml` runs Rust verification, the Python compatibility
+suite natively on Windows x86_64, Linux x86_64, Linux ARM64, and macOS arm64,
+then builds and smoke-tests the packaged CLI and wheel on each target. The
+bundle job adds Skill archives, the `.crate`, and checksums. Pushing a `v*` tag
+publishes one GitHub Release; PyPI publication is gated by repository Trusted
+Publishing configuration.
 
 ## Reference Python tree
 
@@ -172,7 +190,9 @@ standalone build without the Python package tree.
 - `rust/crates/sg-cli/`: deterministic `scenariogeneration` CLI.
 - `rust/bindings/sg-ffi/`: C ABI, C/C++ headers, and smoke sources.
 - `rust/bindings/sg-python/`: PyO3 extension and Python compatibility tests.
+- `rust/scripts/`: release archive, checksum, and packaged CLI smoke scripts.
 - `skills/scenariogeneration/`: Agent Skill and CLI/library references.
+- `rust/RELEASE.md`: artifact layout and installation guide.
 - `rust/DECISIONS.md`: accepted architecture decisions.
 - `rust/MAP.md`: completed migration map and verification summary.
 - `rust/HANDOFF.md`: final status and human acceptance checklist.

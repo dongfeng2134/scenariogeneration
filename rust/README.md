@@ -19,7 +19,7 @@ cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D war
 cargo test --manifest-path rust/Cargo.toml --workspace
 ```
 
-Expected: formatting and Clippy succeed, and 192 workspace tests pass.
+Expected: formatting and Clippy succeed, and 193 workspace tests pass.
 
 A default `cargo build --manifest-path rust/Cargo.toml` builds only
 `sg-engine`, `sg-cli`, and `sg-ffi`; it does not invoke PyO3 or require a
@@ -50,7 +50,8 @@ Build or install the CLI:
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml -p sg-cli
-cargo install --path rust/crates/sg-cli
+cargo install --path rust/crates/sg-cli --locked
+scenariogeneration skill install --agent codex
 ```
 
 Typical file workflow:
@@ -63,6 +64,7 @@ $scg = ".\rust\target\debug\scenariogeneration.exe"
 & $scg format input.xodr --check
 & $scg format input.xodr --in-place
 & $scg validate input.xodr --kind xodr --json
+& $scg skill install --agent codex
 ```
 
 Generate and validate a minimal straight road:
@@ -94,6 +96,11 @@ to the CLI and complex object-graph authoring to the library APIs. MCP is
 deferred because these local workflows need no daemon or transport; see
 ADR-010.
 
+`scenariogeneration skill install` embeds the runtime Skill files in the CLI
+and installs them into `$CODEX_HOME/skills/scenariogeneration` by default.
+Use `--agent claude`, `--agent all`, `--dest <DIR>`, and `--force` to target
+another agent or update an existing installation.
+
 ## Python native extension and wheel
 
 Build the extension for the Python compatibility suite:
@@ -109,7 +116,7 @@ Build the wheel with maturin:
 
 ```powershell
 uv run --isolated --no-project --python 3.12 --with maturin `
-  maturin build --profile dev --out rust/target/wheels
+  maturin build --profile dist --out dist
 ```
 
 The resulting wheel contains only the compiled `scenariogeneration` extension
@@ -120,6 +127,28 @@ Python `OpenDrive.write_xml()` and `Scenario.write_xml()` keep `prettyprint=True
 as their default. The OpenDRIVE writer emits a declaration plus four-space
 indented elements directly; callers that explicitly pass `prettyprint=False`
 get compact XML.
+
+## Distribution and CI
+
+The `Rust` branch uses one shared version (`0.16.7`) for Python wheels, CLI
+archives, C/C++ FFI archives, and the `sg-engine` crate. The release workflow
+builds natively on Windows x86_64, Linux x86_64, Linux ARM64, and macOS arm64,
+runs the Python compatibility suite on every target, smoke-tests each packaged
+CLI, and publishes all release files plus `SHA256SUMS`.
+
+Create a version tag such as `v0.16.7` to trigger the release. The workflow is
+defined in `.github/workflows/rust.yml`. Set the repository variable
+`PUBLISH_PYPI=true` and configure PyPI Trusted Publishing for the `pypi`
+environment only when this repository controls the `scenariogeneration` PyPI
+project; otherwise publish wheels to an internal index or use the GitHub
+Release assets. Full artifact layouts and installation instructions are in
+[RELEASE.md](RELEASE.md).
+
+Local release packaging checks:
+
+```powershell
+python rust/scripts/test_package_release.py -v
+```
 
 ## C and C++ ABI
 
@@ -149,6 +178,7 @@ warnings, and errors. It intentionally does not mirror every Python class.
 
 ## Documentation
 
+- [Release and installation](RELEASE.md)
 - [Architecture](ARCHITECTURE.md)
 - [Decisions and ADRs](DECISIONS.md)
 - [Migration map](MAP.md)

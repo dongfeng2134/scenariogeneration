@@ -103,7 +103,12 @@
   code per input and returns the highest code as its process status.
 - **Agent Skill**: A progressively disclosed instruction package at
   `skills/scenariogeneration/` that tells an agent when to call the CLI and
-  when to use a library API. It is repository content, not a runtime service.
+  when to use a library API. It is repository content, not a runtime service;
+  `scenariogeneration skill install` copies its embedded runtime files into a
+  standard Codex, Claude, or explicit skills directory.
+- **Release bundle**: The complete versioned set produced by the Rust CI
+  workflow: platform wheels, CLI/FFI archives, Skill archives, `sg-engine`
+  crate, and `SHA256SUMS`.
 - **MCP**: Model Context Protocol. A possible future adapter for remote or
   non-shell clients; it is deliberately not required by the current local
   CLI plus Skill workflow (ADR-010).
