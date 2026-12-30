@@ -1,0 +1,43 @@
+{
+  "skill_name": "scenariogeneration",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "A teammate changed evals/files/road.xodr and wants to know whether it still conforms to the supported OpenDRIVE schema. Inspect it, validate it, and explain the exit code.",
+      "expected_output": "Runs inspect --json and validate --json on the file, reports kind/version and valid/error fields, and respects exit 0/1/2 semantics.",
+      "files": ["evals/files/road.xodr"],
+      "expectations": [
+        "Runs scenariogeneration inspect with --json on the file.",
+        "Runs scenariogeneration validate with --json and uses xodr or auto detection.",
+        "Reports kind, version, valid, and error from the JSON result.",
+        "Explains that exit 0 is valid, exit 1 is schema-invalid, and exit 2 is an I/O, XML parse, usage, or engine error.",
+        "Does not modify the file unless the user asks for a fix."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Create a valid 100 m straight OpenDRIVE road named demo with one lane in each direction, save it to demo.xodr, and prove it validates.",
+      "expected_output": "Uses xodr straight-road with explicit road parameters, writes demo.xodr, then runs validate --kind xodr --json and reports valid=true.",
+      "files": [],
+      "expectations": [
+        "Uses scenariogeneration xodr straight-road rather than hand-writing XML.",
+        "Passes --name demo, --id 1, --length 100, one left lane, one right lane, and --output demo.xodr.",
+        "Runs scenariogeneration validate demo.xodr --kind xodr --json.",
+        "Reports valid=true and OpenDRIVE version 1.9."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Check whether evals/files/scenario.xosc is consistently formatted, rewrite it only if needed, and revalidate it without changing its behavior.",
+      "expected_output": "Uses format --check, rewrites with format --in-place only when the check exits 1, reruns the check, and reruns validate --kind xosc --json.",
+      "files": ["evals/files/scenario.xosc"],
+      "expectations": [
+        "Runs scenariogeneration format <file> --check before changing the file.",
+        "Rewrites only when the check exits 1, using format --in-place or --output.",
+        "Reruns format --check after rewriting and expects exit 0.",
+        "Runs validate --kind xosc --json after formatting and reports the validation result.",
+        "Does not hand-edit XML or bypass embedded schema validation."
+      ]
+    }
+  ]
+}

@@ -9,11 +9,21 @@ use sg_engine::xosc::{
 use crate::state;
 use crate::{element_to_xml, map_engine_error, xml_to_element};
 
-#[pyclass(name = "VersionBase", module = "sg_python.xosc")]
+#[pyclass(name = "VersionBase", module = "scenariogeneration.xosc")]
 pub(crate) struct PyVersionBase;
 
 #[pymethods]
 impl PyVersionBase {
+    #[classattr]
+    fn version_major() -> i32 {
+        1
+    }
+
+    #[classattr]
+    fn version_minor() -> i32 {
+        4
+    }
+
     #[new]
     fn new() -> Self {
         Self
@@ -43,7 +53,7 @@ impl PyVersionBase {
     }
 }
 
-#[pyclass(name = "ParameterType", module = "sg_python.xosc")]
+#[pyclass(name = "ParameterType", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyParameterType {
     inner: ParameterType,
@@ -131,7 +141,7 @@ impl PyParameterType {
     }
 }
 
-#[pyclass(name = "Rule", module = "sg_python.xosc")]
+#[pyclass(name = "Rule", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRule {
     inner: Rule,
@@ -208,7 +218,7 @@ impl PyRule {
     }
 }
 
-#[pyclass(name = "ValueConstraint", module = "sg_python.xosc")]
+#[pyclass(name = "ValueConstraint", module = "scenariogeneration.xosc")]
 pub(crate) struct PyValueConstraint {
     inner: ValueConstraint,
 }
@@ -270,7 +280,7 @@ impl PyValueConstraint {
     }
 }
 
-#[pyclass(name = "ValueConstraintGroup", module = "sg_python.xosc")]
+#[pyclass(name = "ValueConstraintGroup", module = "scenariogeneration.xosc")]
 pub(crate) struct PyValueConstraintGroup {
     inner: ValueConstraintGroup,
 }
@@ -324,7 +334,7 @@ impl PyValueConstraintGroup {
     }
 }
 
-#[pyclass(name = "Parameter", module = "sg_python.xosc")]
+#[pyclass(name = "Parameter", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyParameter {
     pub(crate) inner: Parameter,
@@ -404,7 +414,7 @@ impl PyParameter {
     }
 }
 
-#[pyclass(name = "ParameterDeclarations", module = "sg_python.xosc")]
+#[pyclass(name = "ParameterDeclarations", module = "scenariogeneration.xosc")]
 pub(crate) struct PyParameterDeclarations {
     pub(crate) inner: ParameterDeclarations,
 }
@@ -489,7 +499,7 @@ pub(crate) fn parameter_type_from_any(value: &Bound<'_, PyAny>) -> PyResult<Para
     enum_fallback_type_error(value, "ParameterType")
 }
 
-fn rule_from_any(value: &Bound<'_, PyAny>) -> PyResult<Rule> {
+pub(crate) fn rule_from_any(value: &Bound<'_, PyAny>) -> PyResult<Rule> {
     if let Ok(value) = value.extract::<PyRef<'_, PyRule>>() {
         return Ok(value.inner.clone());
     }
@@ -548,3 +558,12 @@ pub(crate) fn emit_warnings(py: Python<'_>, warnings: &[Warning]) -> PyResult<()
     }
     Ok(())
 }
+
+impl_sg_version_methods!(
+    PyParameterType,
+    PyRule,
+    PyValueConstraint,
+    PyValueConstraintGroup,
+    PyParameter,
+    PyParameterDeclarations,
+);

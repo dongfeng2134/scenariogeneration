@@ -27,6 +27,7 @@ typedef enum sg_compatibility_profile {
 } sg_compatibility_profile;
 
 typedef struct sg_document sg_document;
+typedef struct sg_open_drive sg_open_drive;
 
 typedef struct sg_bytes {
     uint8_t *data;
@@ -43,6 +44,70 @@ typedef struct sg_axle {
 
 /* Packed version: major in the high 16 bits, minor in the low 16 bits. */
 uint32_t sg_abi_version(void);
+
+sg_status sg_xosc_validate_schema(
+    const uint8_t *data,
+    size_t len,
+    int32_t *out_valid);
+
+sg_status sg_xodr_validate_schema(
+    const uint8_t *data,
+    size_t len,
+    int32_t *out_valid);
+
+sg_status sg_open_drive_new(
+    const uint8_t *name,
+    size_t name_len,
+    sg_open_drive **out_document);
+
+sg_status sg_open_drive_add_straight_road(
+    sg_open_drive *document,
+    int32_t road_id,
+    double length,
+    int32_t left_lanes,
+    int32_t right_lanes,
+    double lane_width);
+
+sg_status sg_open_drive_link_roads(
+    sg_open_drive *document,
+    int32_t predecessor_road_id,
+    int32_t successor_road_id);
+
+sg_status sg_open_drive_set_road_elevation(
+    sg_open_drive *document,
+    int32_t road_id,
+    double s,
+    double a,
+    double b,
+    double c,
+    double d);
+
+sg_status sg_open_drive_set_road_superelevation(
+    sg_open_drive *document,
+    int32_t road_id,
+    double s,
+    double a,
+    double b,
+    double c,
+    double d);
+
+sg_status sg_open_drive_adjust_roads_and_lanes(sg_open_drive *document);
+sg_status sg_open_drive_adjust_elevations(sg_open_drive *document);
+sg_status sg_open_drive_adjust_roadmarks(sg_open_drive *document);
+
+sg_status sg_open_drive_serialize_xml(
+    const sg_open_drive *document,
+    sg_bytes *out_bytes);
+
+size_t sg_open_drive_road_count(const sg_open_drive *document);
+size_t sg_open_drive_warning_count(const sg_open_drive *document);
+
+const uint8_t *sg_open_drive_warning_message(
+    const sg_open_drive *document,
+    size_t index,
+    size_t *len);
+
+void sg_open_drive_release(sg_open_drive *document);
 
 sg_status sg_document_parse_xml(
     const uint8_t *data,

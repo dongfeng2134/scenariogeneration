@@ -3,11 +3,45 @@
 
 # scenariogeneration
 
-The Python scenariogeneration package is a collection of libraries for generating OpenSCENARIO (.xosc) and OpenDRIVE (.xodr) XML files.
+`scenariogeneration` generates OpenSCENARIO (`.xosc`) and OpenDRIVE (`.xodr`)
+XML files. The current distribution is backed by one shared pure-Rust engine
+with three language front doors and a deterministic CLI:
 
-This combined package (which includes the former pyoscx, pyodrx) can be used to jointly generate OpenSCENARIO based scenarios with interlinked OpenDRIVE based road network maps. Nevertheless, it is still possible to separately generate OpenSCENARIO or OpenDRIVE files by using only a subset of the provided functionality.
+- Python callers use the drop-in `scenariogeneration` PyO3 extension.
+- Rust callers use the native `sg-engine` API.
+- C/C++ callers use the stable C ABI v1.4 (`sg-ffi`) and the header-only
+  `sg.hpp` wrapper.
+- Humans, CI, and shell-capable agents use the `scenariogeneration` CLI.
 
-The package consists of the __scenario_generator__ module and two Python subpackages, __xosc__ (OpenSCENARIO) and __xodr__ (OpenDRIVE), together with some support functionality for auto generation with parametrization as well as easy viewing with [esmini](https://github.com/esmini/esmini).
+All four entry points call the same Rust core. The Python wheel contains the
+compiled native extension and metadata only; it does not bundle Python
+implementation files or fall back to the original package. The original
+`scenariogeneration/` Python tree and `tests/` remain in this repository as a
+behavioral reference and compatibility-test oracle, but are not imported by
+the Rust crates, C ABI, CLI, or built wheel.
+
+The public Python API consists of the `scenario_generator` module and the
+`xosc` (OpenSCENARIO), `xodr` (OpenDRIVE), and `esmini` support modules. The
+combined API can generate OpenSCENARIO scenarios with interlinked OpenDRIVE
+road networks, while either XML format can also be used independently.
+
+## Rust-native implementation
+
+- Core engine and embedded XSD validation: `rust/crates/sg-engine/`
+- CLI validation, inspection, formatting, and authoring:
+  `rust/crates/sg-cli/`
+- Stable C ABI v1.4 and C/C++ headers: `rust/bindings/sg-ffi/`
+- PyO3 extension and compatibility tests: `rust/bindings/sg-python/`
+- Agent Skill and references: `skills/scenariogeneration/`
+- Architecture: [rust/ARCHITECTURE.md](rust/ARCHITECTURE.md)
+- Decisions: [rust/DECISIONS.md](rust/DECISIONS.md)
+- Build quickstart: [rust/README.md](rust/README.md)
+- Cross-platform verification: [rust/CROSS_PLATFORM.md](rust/CROSS_PLATFORM.md)
+- Final verification and human acceptance checklist: [rust/HANDOFF.md](rust/HANDOFF.md)
+
+OpenSCENARIO 1.0, 1.1, 1.2, 1.3.1, and 1.4 and OpenDRIVE 1.8 and 1.9 are
+validated against XSD schemas compiled into the Rust engine. Validation does
+not require Python, libxml2, runtime schema files, or network access.
 
 The user documentation can be found [here](https://pyoscx.github.io/), the API documentation [here](https://pyoscx.github.io/scenariogeneration/index.html) and the change log in [release_notes.md](https://github.com/pyoscx/scenariogeneration/blob/main/release_notes.md)
 
@@ -15,29 +49,87 @@ Please note that this is not an official implementation of either OpenSCENARIO o
 
 ## Coverage
 
-As of V0.11.0, the coverage of the modules varies:
-- The xosc module has full coverage of OpenSCENARIO V1.0.0, and most of V1.1.0 , V1.2.0 and v1.3.1, if something is missing please raise an issue or make a pull request.
-- The xodr module has coverage of basic roads, junctions, signals, and objects, based on OpenDrive (V 1.7.1).
+The Rust-native implementation preserves the supported upstream Python API
+and passes the repository's 1918-test Python compatibility suite. It covers
+OpenSCENARIO 1.0, 1.1, 1.2, 1.3.1, and 1.4 plus OpenDRIVE 1.8 and 1.9
+authoring and embedded schema validation.
 
-For more details se xodr_coverage.txt and xosc_missing_features.txt
+Historical feature notes remain in `xodr_coverage.txt` and
+`xosc_missing_features.txt`. Current implementation and verification status is
+tracked in [rust/MAP.md](rust/MAP.md).
 
 ## Getting Started
 
+This branch ships a native `abi3` Python extension built from Rust. After
+building the wheel as shown below, install that wheel in a clean environment:
+
+```powershell
+pip install <path-to-scenariogeneration-wheel>.whl
 ```
-pip install scenariogeneration
-```
-then run any of the examples provided
+
+The built wheel contains only the native extension and package metadata. It
+does not install or import the reference Python implementation. Publishing the
+Rust wheel to PyPI is a release step and is not performed by this change.
 
 ### Prerequisites
 
-Been tested with Python >3.6.9.
-With Python versions <3.7 the order of certain xml-elements might not be the same between generations.
+The pure-Rust engine, CLI, and C/C++ ABI require only a Rust toolchain.
+Python callers need Python 3.9 or newer for the `abi3` extension; building the
+wheel additionally requires maturin.
 
 ### Installing
 
+Install a locally built wheel:
+
+```powershell
+pip install rust/target/wheels/scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl
 ```
-pip install scenariogeneration
+
+### Building from source
+
+From the repository root:
+
+```powershell
+# Rust core, C ABI, and tests
+cargo test --manifest-path rust/Cargo.toml --workspace
+
+# CLI
+cargo build --manifest-path rust/Cargo.toml -p sg-cli
+
+# Python native extension compatibility suite
+cargo build --manifest-path rust/Cargo.toml -p sg-python
+uv run --isolated --no-project --python 3.12 --with pytest `
+  --with-requirements requirements.txt `
+  python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+
+# Pure-native wheel
+uv run --isolated --no-project --python 3.12 --with maturin `
+  maturin build --profile dev --out rust/target/wheels
 ```
+
+For C/C++ consumers, build with
+`cargo build --manifest-path rust/Cargo.toml -p sg-ffi` and include
+`rust/bindings/sg-ffi/include/sg/sg.h` or `sg/sg.hpp`.
+
+## CLI and Agent Skill
+
+The CLI provides stable commands for local and agent-driven workflows:
+
+```powershell
+$scg = ".\rust\target\debug\scenariogeneration.exe"
+& $scg inspect input.xodr --json
+& $scg validate input.xodr --kind xodr --json
+& $scg format input.xodr --check
+& $scg xodr straight-road --name demo --id 1 --length 100 --output demo.xodr
+```
+
+Exit code `0` means success, `1` means schema-invalid or formatting differs,
+and `2` means an I/O, usage, XML parse, or engine failure. The repository also
+ships an Agent Skill at
+[skills/scenariogeneration/SKILL.md](skills/scenariogeneration/SKILL.md). It
+uses the CLI for deterministic file work and the Rust/Python/C APIs for
+complex authoring. MCP is deferred because these local workflows do not need
+an additional daemon or transport layer.
 
 ## Usage
 

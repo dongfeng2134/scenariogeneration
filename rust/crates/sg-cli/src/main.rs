@@ -1,0 +1,475 @@
+use std::fs;
+use std::io::{self, Read};
+use std::path::Path;
+use std::process::ExitCode;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use serde_json::{Value, json};
+use sg_engine::format::{compact_xml, pretty_xml};
+use sg_engine::xodr::{LaneSide, Line, OpenDrive, create_road, std_roadmark_solid};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "scenariogeneration",
+    version,
+    about = "Validate, inspect, format, and create OpenSCENARIO/OpenDRIVE XML"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Validate XML against the embedded XSD schemas.
+    Validate(ValidateArgs),
+    /// Print a stable structural summary of an XML document.
+    Inspect(InspectArgs),
+    /// Pretty-print or compact an XML document.
+    Format(FormatArgs),
+    /// OpenDRIVE authoring helpers.
+    Xodr {
+        #[command(subcommand)]
+        command: XodrCommand,
+    },
+    /// Print CLI, engine, and supported-standard information.
+    Version(VersionArgs),
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum XmlKind {
+    Auto,
+    Xosc,
+    Xodr,
+}
+
+#[derive(Debug, Args)]
+struct ValidateArgs {
+    /// XML file, or `-` to read stdin.
+    input: String,
+    #[arg(long, value_enum, default_value_t = XmlKind::Auto)]
+    kind: XmlKind,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+struct InspectArgs {
+    /// XML file, or `-` to read stdin.
+    input: String,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+struct FormatArgs {
+    /// XML file, or `-` to read stdin.
+    input: String,
+    /// Write to this path (`-` writes to stdout).
+    #[arg(long, conflicts_with = "in_place")]
+    output: Option<String>,
+    /// Rewrite the input file in place.
+    #[arg(long, conflicts_with = "output")]
+    in_place: bool,
+    /// Emit compact XML instead of four-space pretty printing.
+    #[arg(long)]
+    compact: bool,
+    /// Omit the XML declaration.
+    #[arg(long)]
+    no_declaration: bool,
+    /// Exit 1 if formatting would change the input; do not write output.
+    #[arg(long, conflicts_with_all = ["output", "in_place"])]
+    check: bool,
+}
+
+#[derive(Debug, Subcommand)]
+enum XodrCommand {
+    /// Create a one-road OpenDRIVE document and validate it.
+    StraightRoad(StraightRoadArgs),
+}
+
+#[derive(Debug, Args)]
+struct StraightRoadArgs {
+    #[arg(long)]
+    name: String,
+    #[arg(long)]
+    id: i32,
+    #[arg(long)]
+    length: f64,
+    #[arg(long, default_value_t = 1)]
+    left_lanes: i32,
+    #[arg(long, default_value_t = 1)]
+    right_lanes: i32,
+    #[arg(long, default_value_t = 3.0)]
+    lane_width: f64,
+    /// Write to this path (`-` writes to stdout).
+    #[arg(long)]
+    output: Option<String>,
+    /// Emit compact XML instead of four-space pretty printing.
+    #[arg(long)]
+    compact: bool,
+}
+
+#[derive(Debug, Args)]
+struct VersionArgs {
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug)]
+struct XmlInfo {
+    kind: &'static str,
+    standard: Option<&'static str>,
+    root: String,
+    revision: Option<(String, String)>,
+    version: Option<String>,
+    size_bytes: usize,
+    top_level: Vec<(String, usize)>,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(code) => ExitCode::from(code),
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<u8, String> {
+    match cli.command {
+        Command::Validate(args) => validate(args),
+        Command::Inspect(args) => inspect(args),
+        Command::Format(args) => format_xml(args),
+        Command::Xodr { command } => match command {
+            XodrCommand::StraightRoad(args) => straight_road(args),
+        },
+        Command::Version(args) => version(args),
+    }
+}
+
+fn validate(args: ValidateArgs) -> Result<u8, String> {
+    let xml = read_input(&args.input)?;
+    let info = inspect_xml(&xml)?;
+    let requested = match args.kind {
+        XmlKind::Auto => None,
+        XmlKind::Xosc => Some("xosc"),
+        XmlKind::Xodr => Some("xodr"),
+    };
+    let (kind, standard, revision, version, error) = if let Some(requested) = requested
+        && info.kind != requested
+    {
+        (
+            info.kind,
+            info.standard,
+            info.revision.clone(),
+            info.version.clone(),
+            Some(format!(
+                "expected {requested} XML, found root `{}`",
+                info.root
+            )),
+        )
+    } else if info.kind == "unknown" {
+        (
+            "unknown",
+            None,
+            None,
+            None,
+            Some(format!(
+                "unsupported XML root `{}`; expected OpenSCENARIO or OpenDRIVE",
+                info.root
+            )),
+        )
+    } else {
+        let result = if info.kind == "xosc" {
+            sg_engine::xosc::validate_schema_xml(&xml)
+        } else {
+            sg_engine::xodr::validate_schema_xml(&xml)
+        };
+        match result {
+            Ok(true) => (
+                info.kind,
+                info.standard,
+                info.revision.clone(),
+                info.version.clone(),
+                None,
+            ),
+            Ok(false) => (
+                info.kind,
+                info.standard,
+                info.revision.clone(),
+                info.version.clone(),
+                Some("XML does not conform to the embedded XSD schema".to_owned()),
+            ),
+            Err(error) => (
+                info.kind,
+                info.standard,
+                info.revision.clone(),
+                info.version.clone(),
+                Some(error.to_string()),
+            ),
+        }
+    };
+    let valid = error.is_none();
+    if args.json {
+        let revision = revision
+            .as_ref()
+            .map(|(major, minor)| json!({ "major": major, "minor": minor }));
+        print_json(json!({
+            "path": args.input,
+            "kind": kind,
+            "standard": standard,
+            "version": version,
+            "revision": revision,
+            "valid": valid,
+            "error": error,
+        }))?;
+    } else if valid {
+        println!(
+            "valid: {kind} {}",
+            version.as_deref().unwrap_or("unknown version")
+        );
+    } else {
+        println!(
+            "invalid: {kind} {}: {}",
+            version.as_deref().unwrap_or("unknown version"),
+            error.as_deref().unwrap_or("validation failed")
+        );
+    }
+    Ok(u8::from(!valid))
+}
+
+fn inspect(args: InspectArgs) -> Result<u8, String> {
+    let xml = read_input(&args.input)?;
+    let info = inspect_xml(&xml)?;
+    if args.json {
+        let revision = info
+            .revision
+            .as_ref()
+            .map(|(major, minor)| json!({ "major": major, "minor": minor }));
+        let top_level: Vec<Value> = info
+            .top_level
+            .iter()
+            .map(|(name, count)| json!({ "name": name, "count": count }))
+            .collect();
+        print_json(json!({
+            "path": args.input,
+            "kind": info.kind,
+            "standard": info.standard,
+            "version": info.version,
+            "revision": revision,
+            "root": info.root,
+            "size_bytes": info.size_bytes,
+            "top_level": top_level,
+        }))?;
+    } else {
+        println!(
+            "format: {} ({})",
+            info.standard.unwrap_or("unknown"),
+            info.kind
+        );
+        println!(
+            "version: {}",
+            info.version.as_deref().unwrap_or("unknown version")
+        );
+        println!("root: {}", info.root);
+        println!("size: {} bytes", info.size_bytes);
+        if !info.top_level.is_empty() {
+            let counts = info
+                .top_level
+                .iter()
+                .map(|(name, count)| format!("{name} x{count}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!("top-level: {counts}");
+        }
+    }
+    Ok(0)
+}
+
+fn format_xml(args: FormatArgs) -> Result<u8, String> {
+    let xml = read_input(&args.input)?;
+    let rendered = render_xml(&xml, !args.compact, !args.no_declaration)?;
+    if args.check {
+        if rendered == xml {
+            return Ok(0);
+        }
+        eprintln!("format differs: {}", args.input);
+        return Ok(1);
+    }
+    if args.in_place {
+        if args.input == "-" {
+            return Err("--in-place cannot be used with stdin".to_owned());
+        }
+        write_file(&args.input, &rendered)?;
+    } else {
+        write_destination(args.output.as_deref(), &rendered)?;
+    }
+    Ok(0)
+}
+
+fn straight_road(args: StraightRoadArgs) -> Result<u8, String> {
+    if !args.length.is_finite() || args.length <= 0.0 {
+        return Err("--length must be a positive finite number".to_owned());
+    }
+    if !args.lane_width.is_finite() || args.lane_width <= 0.0 {
+        return Err("--lane-width must be a positive finite number".to_owned());
+    }
+    if args.left_lanes < 0 || args.right_lanes < 0 {
+        return Err("lane counts must be non-negative".to_owned());
+    }
+    let mut open_drive = OpenDrive::new(&args.name, "1", "9", None::<String>);
+    let road = create_road(
+        Line::new(args.length),
+        args.id,
+        LaneSide::Constant(args.left_lanes),
+        LaneSide::Constant(args.right_lanes),
+        -1,
+        Some(std_roadmark_solid()),
+        args.lane_width,
+        None,
+    )
+    .map_err(|error| error.to_string())?;
+    open_drive
+        .add_road(road)
+        .map_err(|error| error.to_string())?;
+    open_drive
+        .adjust_roads_and_lanes()
+        .map_err(|error| error.to_string())?;
+    let element = open_drive.to_element().map_err(|error| error.to_string())?;
+    let xml = element.to_xml().map_err(|error| error.to_string())?;
+    let rendered = render_xml(&xml, !args.compact, true)?;
+    let valid =
+        sg_engine::xodr::validate_schema_xml(&rendered).map_err(|error| error.to_string())?;
+    if !valid {
+        return Err("generated OpenDRIVE failed embedded schema validation".to_owned());
+    }
+    write_destination(args.output.as_deref(), &rendered)?;
+    Ok(0)
+}
+
+fn version(args: VersionArgs) -> Result<u8, String> {
+    let value = json!({
+        "name": "scenariogeneration",
+        "version": env!("CARGO_PKG_VERSION"),
+        "engine": format!("sg-engine {}", env!("CARGO_PKG_VERSION")),
+        "standards": {
+            "xosc": ["1.0", "1.1", "1.2", "1.3.1", "1.4"],
+            "xodr": ["1.8", "1.9"]
+        },
+        "commands": ["validate", "inspect", "format", "xodr straight-road", "version"]
+    });
+    if args.json {
+        print_json(value)?;
+    } else {
+        println!("scenariogeneration CLI {}", env!("CARGO_PKG_VERSION"));
+        println!("engine: sg-engine {}", env!("CARGO_PKG_VERSION"));
+        println!("OpenSCENARIO: 1.0, 1.1, 1.2, 1.3.1, 1.4");
+        println!("OpenDRIVE: 1.8, 1.9");
+    }
+    Ok(0)
+}
+
+fn inspect_xml(xml: &str) -> Result<XmlInfo, String> {
+    let document =
+        roxmltree::Document::parse(xml).map_err(|error| format!("failed to parse XML: {error}"))?;
+    let root = document.root_element();
+    let root_name = root.tag_name().name().to_owned();
+    let (kind, standard, header_name) = match root_name.as_str() {
+        "OpenSCENARIO" => ("xosc", Some("OpenSCENARIO"), Some("FileHeader")),
+        "OpenDRIVE" => ("xodr", Some("OpenDRIVE"), Some("header")),
+        _ => ("unknown", None, None),
+    };
+    let mut revision = None;
+    let mut version = None;
+    if let Some(header_name) = header_name
+        && let Some(header) = root
+            .children()
+            .find(|child| child.is_element() && child.has_tag_name(header_name))
+    {
+        let major = header.attribute("revMajor").map(str::to_owned);
+        let minor = header.attribute("revMinor").map(str::to_owned);
+        if let (Some(major), Some(minor)) = (major, minor) {
+            version = version_label(kind, &major, &minor);
+            revision = Some((major, minor));
+        }
+    }
+    let mut top_level: Vec<(String, usize)> = Vec::new();
+    for child in root.children().filter(roxmltree::Node::is_element) {
+        let name = child.tag_name().name().to_owned();
+        if let Some((_, count)) = top_level.iter_mut().find(|(known, _)| *known == name) {
+            *count += 1;
+        } else {
+            top_level.push((name, 1));
+        }
+    }
+    Ok(XmlInfo {
+        kind,
+        standard,
+        root: root_name,
+        revision,
+        version,
+        size_bytes: xml.len(),
+        top_level,
+    })
+}
+
+fn version_label(kind: &str, major: &str, minor: &str) -> Option<String> {
+    match (kind, major, minor) {
+        ("xosc", "1", "3") => Some("1.3.1".to_owned()),
+        ("xosc" | "xodr", "1", minor) => Some(format!("1.{minor}")),
+        _ => Some(format!("{major}.{minor}")),
+    }
+}
+
+fn render_xml(xml: &str, pretty: bool, declaration: bool) -> Result<String, String> {
+    if pretty {
+        pretty_xml(xml, declaration).map_err(|error| error.to_string())
+    } else {
+        compact_xml(xml, declaration).map_err(|error| error.to_string())
+    }
+}
+
+fn read_input(input: &str) -> Result<String, String> {
+    if input == "-" {
+        let mut xml = String::new();
+        io::stdin()
+            .read_to_string(&mut xml)
+            .map_err(|error| format!("failed to read stdin: {error}"))?;
+        return Ok(xml);
+    }
+    fs::read_to_string(input).map_err(|error| format!("failed to read `{input}`: {error}"))
+}
+
+fn write_destination(destination: Option<&str>, rendered: &str) -> Result<(), String> {
+    match destination {
+        None | Some("-") => {
+            print!("{rendered}");
+            Ok(())
+        }
+        Some(destination) => write_file(destination, rendered),
+    }
+}
+
+fn write_file(path: &str, rendered: &str) -> Result<(), String> {
+    let path = Path::new(path);
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("failed to create `{}`: {error}", parent.display()))?;
+    }
+    fs::write(path, rendered)
+        .map_err(|error| format!("failed to write `{}`: {error}", path.display()))
+}
+
+fn print_json(value: Value) -> Result<(), String> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&value)
+            .map_err(|error| format!("failed to serialize JSON: {error}"))?
+    );
+    Ok(())
+}

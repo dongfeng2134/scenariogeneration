@@ -10,3 +10,7 @@ target/
 *.xodr
 *.xosc
 .vscode
+
+# Skill evaluation fixtures are source inputs, not generated scenarios.
+!skills/scenariogeneration/evals/files/*.xodr
+!skills/scenariogeneration/evals/files/*.xosc

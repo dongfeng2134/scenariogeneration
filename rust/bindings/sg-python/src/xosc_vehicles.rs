@@ -18,7 +18,7 @@ use crate::xosc_parameters::{
 };
 use crate::{PyProperties, element_to_xml, map_engine_error, xml_to_element};
 
-#[pyclass(name = "VehicleCategory", module = "sg_python.xosc")]
+#[pyclass(name = "VehicleCategory", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyVehicleCategory {
     inner: VehicleCategory,
@@ -108,7 +108,7 @@ impl PyVehicleCategory {
     }
 }
 
-#[pyclass(name = "ControllerType", module = "sg_python.xosc")]
+#[pyclass(name = "ControllerType", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyControllerType {
     inner: ControllerType,
@@ -180,10 +180,16 @@ impl PyControllerType {
     }
 }
 
-#[pyclass(name = "DynamicsConstraints", module = "sg_python.xosc")]
+#[pyclass(name = "DynamicsConstraints", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyDynamicsConstraints {
-    inner: DynamicsConstraints,
+    pub(crate) inner: DynamicsConstraints,
+}
+
+impl PyDynamicsConstraints {
+    pub(crate) fn from_inner(inner: DynamicsConstraints) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -245,7 +251,7 @@ impl PyDynamicsConstraints {
     }
 }
 
-#[pyclass(name = "HitchCoupler", module = "sg_python.xosc")]
+#[pyclass(name = "HitchCoupler", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyHitchCoupler {
     inner: HitchCoupler,
@@ -289,10 +295,10 @@ impl PyHitchCoupler {
     }
 }
 
-#[pyclass(name = "ParameterAssignment", module = "sg_python.xosc")]
+#[pyclass(name = "ParameterAssignment", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyParameterAssignment {
-    inner: ParameterAssignment,
+    pub(crate) inner: ParameterAssignment,
 }
 
 #[pymethods]
@@ -335,7 +341,7 @@ impl PyParameterAssignment {
     }
 }
 
-#[pyclass(name = "CatalogReference", module = "sg_python.xosc")]
+#[pyclass(name = "CatalogReference", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyCatalogReference {
     pub(crate) inner: CatalogReference,
@@ -393,7 +399,7 @@ impl PyCatalogReference {
     }
 }
 
-#[pyclass(name = "Controller", module = "sg_python.xosc")]
+#[pyclass(name = "Controller", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyController {
     pub(crate) inner: Controller,
@@ -485,7 +491,7 @@ impl PyController {
     }
 }
 
-#[pyclass(name = "ExternalObjectReference", module = "sg_python.xosc")]
+#[pyclass(name = "ExternalObjectReference", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyExternalObjectReference {
     pub(crate) inner: ExternalObjectReference,
@@ -534,9 +540,15 @@ impl PyExternalObjectReference {
     }
 }
 
-#[pyclass(name = "Catalog", module = "sg_python.xosc")]
+#[pyclass(name = "Catalog", module = "scenariogeneration.xosc")]
 pub(crate) struct PyCatalog {
-    inner: Catalog,
+    pub(crate) inner: Catalog,
+}
+
+impl PyCatalog {
+    pub(crate) fn from_inner(inner: Catalog) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -590,10 +602,17 @@ impl PyCatalog {
     }
 }
 
-#[pyclass(name = "Vehicle", module = "sg_python.xosc")]
+#[pyclass(name = "Vehicle", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyVehicle {
     pub(crate) inner: Vehicle,
+}
+
+#[pymethods]
+impl PyVehicle {
+    fn __deepcopy__(&self, _memo: &Bound<'_, PyAny>) -> Self {
+        self.clone()
+    }
 }
 
 #[pymethods]
@@ -803,7 +822,7 @@ impl PyVehicle {
     }
 }
 
-#[pyclass(name = "ScenarioObject", module = "sg_python.xosc")]
+#[pyclass(name = "ScenarioObject", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyScenarioObject {
     pub(crate) inner: ScenarioObject,
@@ -878,9 +897,15 @@ pub(crate) fn scenario_object_from_args(
     Ok(scenario_object)
 }
 
-#[pyclass(name = "Entities", module = "sg_python.xosc")]
+#[pyclass(name = "Entities", module = "scenariogeneration.xosc")]
 pub(crate) struct PyEntities {
-    inner: Entities,
+    pub(crate) inner: Entities,
+}
+
+impl PyEntities {
+    pub(crate) fn from_inner(inner: Entities) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -1045,3 +1070,18 @@ fn controller_type_from_any(value: &Bound<'_, PyAny>) -> PyResult<ControllerType
     }
     enum_fallback_type_error(value, "ControllerType")
 }
+
+impl_sg_version_methods!(
+    PyVehicleCategory,
+    PyControllerType,
+    PyDynamicsConstraints,
+    PyHitchCoupler,
+    PyParameterAssignment,
+    PyCatalogReference,
+    PyController,
+    PyExternalObjectReference,
+    PyCatalog,
+    PyVehicle,
+    PyScenarioObject,
+    PyEntities,
+);

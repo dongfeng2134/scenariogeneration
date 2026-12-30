@@ -94,8 +94,9 @@ int main(void) {
     sg_document_release(axles);
 
     const uint8_t entity_name[] = "ego";
-    const uint8_t *types[] = {variable_type};
-    const size_t type_lens[] = {sizeof(variable_type) - 1};
+    const uint8_t object_type[] = "vehicle";
+    const uint8_t *types[] = {object_type};
+    const size_t type_lens[] = {sizeof(object_type) - 1};
     sg_document *entity = NULL;
     if (sg_document_new_entity_by_types(
             entity_name,
@@ -107,5 +108,50 @@ int main(void) {
         return 14;
     }
     sg_document_release(entity);
+
+    sg_open_drive *open_drive = NULL;
+    const uint8_t open_drive_name[] = "smoke";
+    if (sg_open_drive_new(
+            open_drive_name,
+            sizeof(open_drive_name) - 1,
+            &open_drive) != SG_STATUS_OK) {
+        return 15;
+    }
+    if (sg_open_drive_add_straight_road(open_drive, 1, 100.0, 1, 1, 3.0) !=
+        SG_STATUS_OK) {
+        sg_open_drive_release(open_drive);
+        return 16;
+    }
+    if (sg_open_drive_add_straight_road(open_drive, 2, 50.0, 1, 1, 3.0) !=
+        SG_STATUS_OK) {
+        sg_open_drive_release(open_drive);
+        return 17;
+    }
+    if (sg_open_drive_link_roads(open_drive, 1, 2) != SG_STATUS_OK ||
+        sg_open_drive_adjust_roads_and_lanes(open_drive) != SG_STATUS_OK ||
+        sg_open_drive_set_road_superelevation(
+            open_drive, 1, 0.0, 0.02, 0.0, 0.0, 0.0) != SG_STATUS_OK ||
+        sg_open_drive_adjust_elevations(open_drive) != SG_STATUS_OK) {
+        sg_open_drive_release(open_drive);
+        return 18;
+    }
+    if (sg_open_drive_road_count(open_drive) != 2) {
+        sg_open_drive_release(open_drive);
+        return 19;
+    }
+    if (sg_open_drive_serialize_xml(open_drive, &bytes) != SG_STATUS_OK) {
+        sg_open_drive_release(open_drive);
+        return 20;
+    }
+    int32_t valid = 0;
+    if (sg_xodr_validate_schema(bytes.data, bytes.len, &valid) !=
+            SG_STATUS_OK ||
+        valid != 1) {
+        sg_bytes_free(&bytes);
+        sg_open_drive_release(open_drive);
+        return 21;
+    }
+    sg_bytes_free(&bytes);
+    sg_open_drive_release(open_drive);
     return 0;
 }

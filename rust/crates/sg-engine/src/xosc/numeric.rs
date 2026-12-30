@@ -55,6 +55,11 @@ pub enum NumericValue {
     Unset,
 }
 
+// Domain models use value equality for collection/condition identity; NaN is
+// retained by `PartialEq` but conditions and containers still need a total
+// equality bound.
+impl Eq for NumericValue {}
+
 impl NumericValue {
     pub fn number(value: f64) -> Self {
         Self::Number(value)

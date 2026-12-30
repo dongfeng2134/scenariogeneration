@@ -13,10 +13,10 @@ use crate::xosc_parameters::{attributes_to_dict, emit_warnings, python_string};
 use crate::xosc_vehicles::{PyCatalogReference, PyController, vehicle_category_from_any};
 use crate::{element_to_xml, map_engine_error, xml_to_element};
 
-#[pyclass(name = "TimeReference", module = "sg_python.xosc")]
+#[pyclass(name = "TimeReference", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyTimeReference {
-    inner: TimeReference,
+    pub(crate) inner: TimeReference,
 }
 
 #[pymethods]
@@ -78,7 +78,7 @@ impl PyTimeReference {
     }
 }
 
-#[pyclass(name = "_TrafficSignalState", module = "sg_python.xosc")]
+#[pyclass(name = "_TrafficSignalState", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyTrafficSignalState {
     inner: TrafficSignalState,
@@ -124,7 +124,7 @@ impl PyTrafficSignalState {
     }
 }
 
-#[pyclass(name = "Phase", module = "sg_python.xosc")]
+#[pyclass(name = "Phase", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyPhase {
     inner: Phase,
@@ -187,10 +187,10 @@ impl PyPhase {
     }
 }
 
-#[pyclass(name = "TrafficSignalController", module = "sg_python.xosc")]
+#[pyclass(name = "TrafficSignalController", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyTrafficSignalController {
-    inner: TrafficSignalController,
+    pub(crate) inner: TrafficSignalController,
 }
 
 #[pymethods]
@@ -251,10 +251,10 @@ impl PyTrafficSignalController {
     }
 }
 
-#[pyclass(name = "TrafficDefinition", module = "sg_python.xosc")]
+#[pyclass(name = "TrafficDefinition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyTrafficDefinition {
-    inner: TrafficDefinition,
+    pub(crate) inner: TrafficDefinition,
 }
 
 #[pymethods]
@@ -345,3 +345,11 @@ impl PyTrafficDefinition {
 fn optional_numeric(value: Option<&Bound<'_, PyAny>>) -> PyResult<Option<NumericValue>> {
     value.map(numeric_from_any).transpose()
 }
+
+impl_sg_version_methods!(
+    PyTimeReference,
+    PyTrafficSignalState,
+    PyPhase,
+    PyTrafficSignalController,
+    PyTrafficDefinition,
+);

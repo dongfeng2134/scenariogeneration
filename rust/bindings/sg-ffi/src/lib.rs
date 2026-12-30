@@ -7,15 +7,19 @@ use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::str;
 
+use sg_engine::xodr::{
+    ContactPoint, ElementType, LaneSide, Line, OpenDrive, create_road, std_roadmark_solid,
+    validate_schema_xml as validate_xodr_schema,
+};
 use sg_engine::xosc::{
     Axle, Axles, Entity, EntityRef, NumericValue, ObjectType, OpenScenarioVersion, Parameter,
     ParameterDeclarations, ParameterType, Variable, VariableDeclarations, XoscFragment,
-    parse_xml_fragment,
+    parse_xml_fragment, validate_schema_xml as validate_xosc_schema,
 };
 use sg_engine::{CompatibilityProfile, Error, ErrorCode};
 
 /// Packed ABI version: major in the high 16 bits, minor in the low 16 bits.
-pub const SG_ABI_VERSION: u32 = (1 << 16) | 3;
+pub const SG_ABI_VERSION: u32 = (1 << 16) | 4;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +67,12 @@ pub struct SgDocument {
     warnings: RefCell<Vec<Vec<u8>>>,
 }
 
+/// Opaque OpenDRIVE authoring handle.
+pub struct SgOpenDrive {
+    inner: OpenDrive,
+    warnings: RefCell<Vec<Vec<u8>>>,
+}
+
 thread_local! {
     static LAST_ERROR: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
@@ -72,8 +82,478 @@ pub extern "C" fn sg_abi_version() -> u32 {
     SG_ABI_VERSION
 }
 
-/// Parse an XOSC FileHeader or ParameterDeclarations element with the current
-/// compatibility profile.
+/// Validate an OpenSCENARIO XML document against the embedded XSD schemas.
+///
+/// # Safety
+///
+/// `data` must be readable for `len` bytes and `out_valid` must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_xosc_validate_schema(
+    data: *const u8,
+    len: usize,
+    out_valid: *mut i32,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_valid.is_null() || len == 0 {
+            return invalid_argument("data, a non-zero length, and out_valid are required");
+        }
+        // SAFETY: The caller guarantees `data` is readable for `len` bytes.
+        let xml = match unsafe { borrowed_utf8(data, len, "data") } {
+            Ok(xml) => xml,
+            Err(message) => return invalid_argument(message),
+        };
+        match validate_xosc_schema(xml) {
+            Ok(valid) => {
+                // SAFETY: `out_valid` was checked for null.
+                unsafe {
+                    out_valid.write(i32::from(valid));
+                }
+                SgStatus::Ok
+            }
+            Err(error) => status_from_engine_error(&error),
+        }
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Validate an OpenDRIVE XML document against the embedded XSD schemas.
+///
+/// # Safety
+///
+/// `data` must be readable for `len` bytes and `out_valid` must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_xodr_validate_schema(
+    data: *const u8,
+    len: usize,
+    out_valid: *mut i32,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_valid.is_null() || len == 0 {
+            return invalid_argument("data, a non-zero length, and out_valid are required");
+        }
+        // SAFETY: The caller guarantees `data` is readable for `len` bytes.
+        let xml = match unsafe { borrowed_utf8(data, len, "data") } {
+            Ok(xml) => xml,
+            Err(message) => return invalid_argument(message),
+        };
+        match validate_xodr_schema(xml) {
+            Ok(valid) => {
+                // SAFETY: `out_valid` was checked for null.
+                unsafe {
+                    out_valid.write(i32::from(valid));
+                }
+                SgStatus::Ok
+            }
+            Err(error) => status_from_engine_error(&error),
+        }
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Create an empty OpenDRIVE authoring handle.
+///
+/// # Safety
+///
+/// `name` must be readable for `name_len` bytes and `out_document` must be
+/// writable for one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_new(
+    name: *const u8,
+    name_len: usize,
+    out_document: *mut *mut SgOpenDrive,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if out_document.is_null() {
+            return invalid_argument("out_document is required");
+        }
+        // SAFETY: The caller guarantees `name` is readable for `name_len` bytes.
+        let name = match unsafe { borrowed_utf8(name, name_len, "name") } {
+            Ok(name) => name,
+            Err(message) => return invalid_argument(message),
+        };
+        let document = Box::into_raw(Box::new(SgOpenDrive {
+            inner: OpenDrive::new(name, "1", "9", None::<String>),
+            warnings: RefCell::new(Vec::new()),
+        }));
+        // SAFETY: `out_document` was checked for null.
+        unsafe {
+            out_document.write(document);
+        }
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Add a straight road to an OpenDRIVE authoring handle.
+///
+/// # Safety
+///
+/// `document` must be a live handle created by [`sg_open_drive_new`] and must
+/// not be accessed concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_add_straight_road(
+    document: *mut SgOpenDrive,
+    road_id: i32,
+    length: f64,
+    left_lanes: i32,
+    right_lanes: i32,
+    lane_width: f64,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        if length <= 0.0 || lane_width <= 0.0 || left_lanes < 0 || right_lanes < 0 {
+            return invalid_argument(
+                "length and lane_width must be positive and lane counts non-negative",
+            );
+        }
+        let road = match create_road(
+            Line::new(length),
+            road_id,
+            LaneSide::Constant(left_lanes),
+            LaneSide::Constant(right_lanes),
+            -1,
+            Some(std_roadmark_solid()),
+            lane_width,
+            None,
+        ) {
+            Ok(road) => road,
+            Err(error) => return status_from_engine_error(&error),
+        };
+        // SAFETY: `document` is a live handle and not used concurrently.
+        let document = unsafe { &mut *document };
+        match document.inner.add_road(road) {
+            Ok(_) => {
+                document.warnings.borrow_mut().clear();
+                SgStatus::Ok
+            }
+            Err(error) => status_from_engine_error(&error),
+        }
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Link the successor end of one road to the predecessor end of another.
+///
+/// # Safety
+///
+/// `document` must be a live handle created by [`sg_open_drive_new`] and must
+/// not be accessed concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_link_roads(
+    document: *mut SgOpenDrive,
+    predecessor_road_id: i32,
+    successor_road_id: i32,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        if predecessor_road_id == successor_road_id {
+            return invalid_argument("linked roads must have different ids");
+        }
+        // SAFETY: `document` is a live handle and not used concurrently.
+        let document = unsafe { &mut *document };
+        let Some(mut predecessor) = document.inner.road(predecessor_road_id).cloned() else {
+            return invalid_argument(format!("road {predecessor_road_id} does not exist"));
+        };
+        let Some(mut successor) = document.inner.road(successor_road_id).cloned() else {
+            return invalid_argument(format!("road {successor_road_id} does not exist"));
+        };
+        if let Err(error) = predecessor.add_successor(
+            ElementType::Road,
+            successor_road_id,
+            Some(ContactPoint::Start),
+            0,
+        ) {
+            return status_from_engine_error(&error);
+        }
+        if let Err(error) = successor.add_predecessor(
+            ElementType::Road,
+            predecessor_road_id,
+            Some(ContactPoint::End),
+            0,
+        ) {
+            return status_from_engine_error(&error);
+        }
+        let Some(predecessor_slot) = document.inner.road_mut(predecessor_road_id) else {
+            return internal_error(format!(
+                "road {predecessor_road_id} disappeared while linking"
+            ));
+        };
+        *predecessor_slot = predecessor;
+        let Some(successor_slot) = document.inner.road_mut(successor_road_id) else {
+            return internal_error(format!(
+                "road {successor_road_id} disappeared while linking"
+            ));
+        };
+        *successor_slot = successor;
+        document.warnings.borrow_mut().clear();
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Set an elevation polynomial on a road.
+///
+/// # Safety
+///
+/// `document` must be a live handle created by [`sg_open_drive_new`] and must
+/// not be accessed concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_set_road_elevation(
+    document: *mut SgOpenDrive,
+    road_id: i32,
+    s: f64,
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        // SAFETY: `document` is a live handle and not used concurrently.
+        let document = unsafe { &mut *document };
+        let Some(road) = document.inner.road_mut(road_id) else {
+            return invalid_argument(format!("road {road_id} does not exist"));
+        };
+        road.add_elevation(s, a, b, c, d);
+        document.warnings.borrow_mut().clear();
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Set a superelevation polynomial on a road.
+///
+/// # Safety
+///
+/// `document` must be a live handle created by [`sg_open_drive_new`] and must
+/// not be accessed concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_set_road_superelevation(
+    document: *mut SgOpenDrive,
+    road_id: i32,
+    s: f64,
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        // SAFETY: `document` is a live handle and not used concurrently.
+        let document = unsafe { &mut *document };
+        let Some(road) = document.inner.road_mut(road_id) else {
+            return invalid_argument(format!("road {road_id} does not exist"));
+        };
+        match road.add_superelevation(s, a, b, c, d) {
+            Ok(_) => {
+                document.warnings.borrow_mut().clear();
+                SgStatus::Ok
+            }
+            Err(error) => status_from_engine_error(&error),
+        }
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+fn run_open_drive_adjustment(
+    document: *mut SgOpenDrive,
+    operation: impl FnOnce(&mut OpenDrive) -> Result<(), Error>,
+) -> SgStatus {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() {
+            return invalid_argument("document is required");
+        }
+        // SAFETY: `document` is a live handle and not used concurrently.
+        let document = unsafe { &mut *document };
+        document.warnings.borrow_mut().clear();
+        match operation(&mut document.inner) {
+            Ok(()) => {
+                *document.warnings.borrow_mut() = document
+                    .inner
+                    .warnings()
+                    .iter()
+                    .map(|warning| warning.as_bytes().to_vec())
+                    .collect();
+                SgStatus::Ok
+            }
+            Err(error) => status_from_engine_error(&error),
+        }
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Adjust the road plan views and lanes.
+///
+/// # Safety
+///
+/// `document` must be a live handle created by [`sg_open_drive_new`] and must
+/// not be accessed concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_adjust_roads_and_lanes(
+    document: *mut SgOpenDrive,
+) -> SgStatus {
+    clear_last_error();
+    run_open_drive_adjustment(document, OpenDrive::adjust_roads_and_lanes)
+}
+
+/// Adjust road longitudinal profiles.
+///
+/// # Safety
+///
+/// `document` must be a live handle created by [`sg_open_drive_new`] and must
+/// not be accessed concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_adjust_elevations(document: *mut SgOpenDrive) -> SgStatus {
+    clear_last_error();
+    run_open_drive_adjustment(document, OpenDrive::adjust_elevations)
+}
+
+/// Adjust roadmark continuations.
+///
+/// # Safety
+///
+/// `document` must be a live handle created by [`sg_open_drive_new`] and must
+/// not be accessed concurrently.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_adjust_roadmarks(document: *mut SgOpenDrive) -> SgStatus {
+    clear_last_error();
+    run_open_drive_adjustment(document, OpenDrive::adjust_roadmarks)
+}
+
+/// Serialize an OpenDRIVE authoring handle to XML.
+///
+/// # Safety
+///
+/// `document` must be a live handle and `out_bytes` must be writable for one
+/// [`SgBytes`] value.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_serialize_xml(
+    document: *const SgOpenDrive,
+    out_bytes: *mut SgBytes,
+) -> SgStatus {
+    clear_last_error();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if document.is_null() || out_bytes.is_null() {
+            return invalid_argument("document and out_bytes are required");
+        }
+        // SAFETY: `document` is a live handle and not used concurrently.
+        let document = unsafe { &*document };
+        let element = match document.inner.to_element() {
+            Ok(element) => element,
+            Err(error) => return status_from_engine_error(&error),
+        };
+        let xml = match element.to_xml() {
+            Ok(xml) => xml,
+            Err(error) => return status_from_engine_error(&error),
+        };
+        // SAFETY: `out_bytes` was checked for null.
+        unsafe {
+            out_bytes.write(into_sg_bytes(xml.into_bytes()));
+        }
+        SgStatus::Ok
+    }));
+    result.unwrap_or_else(|_| internal_error("Rust panic was contained at the C ABI boundary"))
+}
+
+/// Return the number of roads in a handle, or zero for a null handle.
+///
+/// # Safety
+///
+/// `document` must be null or a live handle created by
+/// [`sg_open_drive_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_road_count(document: *const SgOpenDrive) -> usize {
+    if document.is_null() {
+        return 0;
+    }
+    // SAFETY: `document` was checked for null and is a live handle.
+    unsafe { (*document).inner.roads().len() }
+}
+
+/// Return the number of warnings on a handle, or zero for a null handle.
+///
+/// # Safety
+///
+/// `document` must be null or a live handle created by
+/// [`sg_open_drive_new`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_warning_count(document: *const SgOpenDrive) -> usize {
+    if document.is_null() {
+        return 0;
+    }
+    // SAFETY: `document` was checked for null and is a live handle.
+    unsafe { (*document).warnings.borrow().len() }
+}
+
+/// Borrow one warning message from a handle.
+///
+/// # Safety
+///
+/// `document` must be null or a live handle, and `len` must be null or writable
+/// for one `usize`. The returned view remains valid until the handle changes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_warning_message(
+    document: *const SgOpenDrive,
+    index: usize,
+    len: *mut usize,
+) -> *const u8 {
+    if !len.is_null() {
+        // SAFETY: The caller guarantees `len` is writable for one usize.
+        unsafe {
+            len.write(0);
+        }
+    }
+    if document.is_null() {
+        return b"".as_ptr();
+    }
+    // SAFETY: `document` is a live handle and not used concurrently.
+    let warnings = unsafe { (*document).warnings.borrow() };
+    let Some(message) = warnings.get(index) else {
+        return b"".as_ptr();
+    };
+    if !len.is_null() {
+        // SAFETY: The caller guarantees `len` is writable for one usize.
+        unsafe {
+            len.write(message.len());
+        }
+    }
+    message.as_ptr()
+}
+
+/// Release an OpenDRIVE authoring handle.
+///
+/// # Safety
+///
+/// `document` must be null or a pointer returned by [`sg_open_drive_new`] that
+/// has not already been released.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sg_open_drive_release(document: *mut SgOpenDrive) {
+    if document.is_null() {
+        return;
+    }
+    // SAFETY: The caller guarantees `document` came from Box::into_raw and was
+    // not released before.
+    unsafe {
+        drop(Box::from_raw(document));
+    }
+}
+
+/// Parse any supported XOSC model root with the current compatibility profile.
 ///
 /// # Safety
 ///
@@ -160,21 +640,7 @@ pub unsafe extern "C" fn sg_document_set_version(
         let version = OpenScenarioVersion::new(major, minor);
         match &mut document.inner {
             XoscFragment::FileHeader(header) => header.set_version(version),
-            XoscFragment::ParameterDeclarations(_)
-            | XoscFragment::VariableDeclarations(_)
-            | XoscFragment::Axles(_)
-            | XoscFragment::BoundingBox(_)
-            | XoscFragment::Catalog(_)
-            | XoscFragment::Entity(_)
-            | XoscFragment::Pedestrian(_)
-            | XoscFragment::MiscObject(_)
-            | XoscFragment::Vehicle(_)
-            | XoscFragment::Entities(_)
-            | XoscFragment::TimeReference(_)
-            | XoscFragment::TrafficDefinition(_)
-            | XoscFragment::TrafficSignalController(_) => {
-                document.version = version;
-            }
+            _ => document.version = version,
         }
         document.warnings.borrow_mut().clear();
         SgStatus::Ok
@@ -232,19 +698,7 @@ pub unsafe extern "C" fn sg_document_add_parameter_declaration(
         let document = unsafe { &mut *document };
         let declarations = match &mut document.inner {
             XoscFragment::ParameterDeclarations(declarations) => declarations,
-            XoscFragment::FileHeader(_)
-            | XoscFragment::VariableDeclarations(_)
-            | XoscFragment::Axles(_)
-            | XoscFragment::BoundingBox(_)
-            | XoscFragment::Catalog(_)
-            | XoscFragment::Entity(_)
-            | XoscFragment::Pedestrian(_)
-            | XoscFragment::MiscObject(_)
-            | XoscFragment::Vehicle(_)
-            | XoscFragment::Entities(_)
-            | XoscFragment::TimeReference(_)
-            | XoscFragment::TrafficDefinition(_)
-            | XoscFragment::TrafficSignalController(_) => {
+            _ => {
                 return invalid_argument("document is not a ParameterDeclarations document");
             }
         };
@@ -333,19 +787,7 @@ pub unsafe extern "C" fn sg_document_add_variable_declaration(
         let document = unsafe { &mut *document };
         let declarations = match &mut document.inner {
             XoscFragment::VariableDeclarations(declarations) => declarations,
-            XoscFragment::FileHeader(_)
-            | XoscFragment::ParameterDeclarations(_)
-            | XoscFragment::Axles(_)
-            | XoscFragment::BoundingBox(_)
-            | XoscFragment::Catalog(_)
-            | XoscFragment::Entity(_)
-            | XoscFragment::Pedestrian(_)
-            | XoscFragment::MiscObject(_)
-            | XoscFragment::Vehicle(_)
-            | XoscFragment::Entities(_)
-            | XoscFragment::TimeReference(_)
-            | XoscFragment::TrafficDefinition(_)
-            | XoscFragment::TrafficSignalController(_) => {
+            _ => {
                 return invalid_argument("document is not a VariableDeclarations document");
             }
         };
@@ -562,153 +1004,15 @@ pub unsafe extern "C" fn sg_document_serialize_xml(
         // SAFETY: `document` is a live handle; the C caller must not mutate or
         // release it concurrently with this call.
         let document = unsafe { &*document };
-        let (xml, warnings) = match &document.inner {
-            XoscFragment::FileHeader(header) => match header.to_xml() {
-                Ok(xml) => (xml, Vec::new()),
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::ParameterDeclarations(declarations) => {
-                match declarations.to_xml(document.version) {
-                    Ok(Some(rendered)) => {
-                        let (xml, warnings) = rendered.into_parts();
-                        (
-                            xml,
-                            warnings
-                                .iter()
-                                .map(|warning| warning.message().as_bytes().to_vec())
-                                .collect(),
-                        )
-                    }
-                    Ok(None) => (String::new(), Vec::new()),
-                    Err(error) => return status_from_engine_error(&error),
-                }
-            }
-            XoscFragment::VariableDeclarations(declarations) => {
-                match declarations.to_xml(document.version) {
-                    Ok(rendered) => {
-                        let (xml, warnings) = rendered.into_parts();
-                        (
-                            xml,
-                            warnings
-                                .iter()
-                                .map(|warning| warning.message().as_bytes().to_vec())
-                                .collect(),
-                        )
-                    }
-                    Err(error) => return status_from_engine_error(&error),
-                }
-            }
-            XoscFragment::Axles(axles) => match axles.to_xml(document.version) {
-                Ok(rendered) => {
-                    let (xml, warnings) = rendered.into_parts();
-                    (
-                        xml,
-                        warnings
-                            .iter()
-                            .map(|warning| warning.message().as_bytes().to_vec())
-                            .collect(),
-                    )
-                }
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::BoundingBox(bounding_box) => match bounding_box.to_xml() {
-                Ok(xml) => (xml, Vec::new()),
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::Catalog(catalog) => match catalog.to_xml() {
-                Ok(xml) => (xml, Vec::new()),
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::Entity(entity) => match entity.to_xml(document.version) {
-                Ok(rendered) => {
-                    let (xml, warnings) = rendered.into_parts();
-                    (
-                        xml,
-                        warnings
-                            .iter()
-                            .map(|warning| warning.message().as_bytes().to_vec())
-                            .collect(),
-                    )
-                }
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::Pedestrian(pedestrian) => match pedestrian.to_xml(document.version) {
-                Ok(rendered) => {
-                    let (xml, warnings) = rendered.into_parts();
-                    (
-                        xml,
-                        warnings
-                            .iter()
-                            .map(|warning| warning.message().as_bytes().to_vec())
-                            .collect(),
-                    )
-                }
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::MiscObject(object) => match object.to_xml(document.version) {
-                Ok(rendered) => {
-                    let (xml, warnings) = rendered.into_parts();
-                    (
-                        xml,
-                        warnings
-                            .iter()
-                            .map(|warning| warning.message().as_bytes().to_vec())
-                            .collect(),
-                    )
-                }
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::Vehicle(vehicle) => match vehicle.to_xml(document.version) {
-                Ok(rendered) => {
-                    let (xml, warnings) = rendered.into_parts();
-                    (
-                        xml,
-                        warnings
-                            .iter()
-                            .map(|warning| warning.message().as_bytes().to_vec())
-                            .collect(),
-                    )
-                }
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::Entities(entities) => match entities.to_xml(document.version) {
-                Ok(rendered) => {
-                    let (xml, warnings) = rendered.into_parts();
-                    (
-                        xml,
-                        warnings
-                            .iter()
-                            .map(|warning| warning.message().as_bytes().to_vec())
-                            .collect(),
-                    )
-                }
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::TimeReference(reference) => match reference.to_xml(document.version) {
-                Ok(xml) => (xml, Vec::new()),
-                Err(error) => return status_from_engine_error(&error),
-            },
-            XoscFragment::TrafficDefinition(definition) => {
-                match definition.to_xml(document.version) {
-                    Ok(rendered) => {
-                        let (xml, warnings) = rendered.into_parts();
-                        (
-                            xml,
-                            warnings
-                                .iter()
-                                .map(|warning| warning.message().as_bytes().to_vec())
-                                .collect(),
-                        )
-                    }
-                    Err(error) => return status_from_engine_error(&error),
-                }
-            }
-            XoscFragment::TrafficSignalController(controller) => {
-                match controller.to_xml(document.version) {
-                    Ok(xml) => (xml, Vec::new()),
-                    Err(error) => return status_from_engine_error(&error),
-                }
-            }
+        let (xml, warnings) = match document.inner.to_xml_with_warnings(document.version) {
+            Ok((xml, warnings)) => (
+                xml,
+                warnings
+                    .iter()
+                    .map(|warning| warning.message().as_bytes().to_vec())
+                    .collect(),
+            ),
+            Err(error) => return status_from_engine_error(&error),
         };
         *document.warnings.borrow_mut() = warnings;
         let buffer = into_sg_bytes(xml.into_bytes());
@@ -870,22 +1174,7 @@ unsafe fn parse_document_with_profile(
 
         match parse_xml_fragment(xml, profile) {
             Ok(fragment) => {
-                let version = match &fragment {
-                    XoscFragment::FileHeader(header) => header.version(),
-                    XoscFragment::ParameterDeclarations(_)
-                    | XoscFragment::VariableDeclarations(_)
-                    | XoscFragment::Axles(_)
-                    | XoscFragment::BoundingBox(_)
-                    | XoscFragment::Catalog(_)
-                    | XoscFragment::Entity(_)
-                    | XoscFragment::Pedestrian(_)
-                    | XoscFragment::MiscObject(_)
-                    | XoscFragment::Vehicle(_)
-                    | XoscFragment::Entities(_)
-                    | XoscFragment::TimeReference(_)
-                    | XoscFragment::TrafficDefinition(_)
-                    | XoscFragment::TrafficSignalController(_) => OpenScenarioVersion::latest(),
-                };
+                let version = fragment.document_version();
                 let document = Box::into_raw(Box::new(SgDocument {
                     inner: fragment,
                     version,
@@ -992,8 +1281,8 @@ mod tests {
     );
 
     #[test]
-    fn reports_v1_3_abi_version() {
-        assert_eq!(sg_abi_version(), (1 << 16) | 3);
+    fn reports_v1_4_abi_version() {
+        assert_eq!(sg_abi_version(), (1 << 16) | 4);
     }
 
     #[test]
@@ -1321,5 +1610,179 @@ mod tests {
     fn rejects_null_arguments_without_panicking() {
         let status = unsafe { sg_document_parse_xml(std::ptr::null(), 0, std::ptr::null_mut()) };
         assert_eq!(status, SgStatus::InvalidArgument);
+    }
+
+    #[test]
+    fn parses_and_serializes_complete_scenario_documents() {
+        use sg_engine::xosc::{
+            Catalog, Entities, FileHeader, Init, OpenScenarioVersion, ParameterDeclarations,
+            RoadNetwork, Scenario, StoryBoard,
+        };
+
+        let version = OpenScenarioVersion::latest();
+        let scenario = Scenario::new(
+            FileHeader::new("Ada", "C ABI", version)
+                .with_creation_date("2026-12-29T12:34:56.789000"),
+            ParameterDeclarations::new(),
+            Entities::new(),
+            StoryBoard::new(Init::new(), None).expect("empty storyboard is valid"),
+            RoadNetwork::default(),
+            Catalog::new(),
+            None,
+            None,
+        )
+        .expect("scenario must construct");
+        let xml = scenario.to_xml(version).expect("scenario must serialize");
+
+        let mut document = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_document_parse_xml(xml.as_ptr(), xml.len(), &mut document) },
+            SgStatus::Ok
+        );
+        let mut bytes = SgBytes {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { sg_document_serialize_xml(document, &mut bytes) },
+            SgStatus::Ok
+        );
+        let serialized = unsafe { std::slice::from_raw_parts(bytes.data, bytes.len) };
+        assert_eq!(std::str::from_utf8(serialized).unwrap(), xml);
+        unsafe {
+            sg_bytes_free(&mut bytes);
+            sg_document_release(document);
+        }
+    }
+
+    #[test]
+    fn generates_adjusts_and_validates_opendrive_documents() {
+        let name = b"smoke";
+        let mut open_drive = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_open_drive_new(name.as_ptr(), name.len(), &mut open_drive) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_open_drive_add_straight_road(open_drive, 1, 100.0, 1, 1, 3.0) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_open_drive_add_straight_road(open_drive, 2, 50.0, 1, 1, 3.0) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_open_drive_link_roads(open_drive, 1, 2) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_open_drive_adjust_roads_and_lanes(open_drive) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe {
+                sg_open_drive_set_road_superelevation(open_drive, 1, 0.0, 0.02, 0.0, 0.0, 0.0)
+            },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_open_drive_adjust_elevations(open_drive) },
+            SgStatus::Ok
+        );
+        assert_eq!(unsafe { sg_open_drive_road_count(open_drive) }, 2);
+        assert_eq!(unsafe { sg_open_drive_warning_count(open_drive) }, 0);
+        let mut warning_len = 99;
+        let warning = unsafe { sg_open_drive_warning_message(open_drive, 0, &mut warning_len) };
+        assert!(!warning.is_null());
+        assert_eq!(warning_len, 0);
+        let mut bytes = SgBytes {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { sg_open_drive_serialize_xml(open_drive, &mut bytes) },
+            SgStatus::Ok
+        );
+        let mut valid = 0;
+        assert_eq!(
+            unsafe { sg_xodr_validate_schema(bytes.data, bytes.len, &mut valid) },
+            SgStatus::Ok
+        );
+        assert_eq!(valid, 1);
+        unsafe {
+            sg_bytes_free(&mut bytes);
+            sg_open_drive_release(open_drive);
+        }
+    }
+
+    #[test]
+    fn validates_xosc_documents_against_the_embedded_schema() {
+        use sg_engine::xosc::{
+            Catalog, Entities, FileHeader, Init, OpenScenarioVersion, ParameterDeclarations,
+            RoadNetwork, Scenario, StoryBoard,
+        };
+
+        let version = OpenScenarioVersion::latest();
+        let scenario = Scenario::new(
+            FileHeader::new("Ada", "schema", version)
+                .with_creation_date("2026-12-29T12:34:56.789000"),
+            ParameterDeclarations::new(),
+            Entities::new(),
+            StoryBoard::new(Init::new(), None).expect("empty storyboard is valid"),
+            RoadNetwork::default(),
+            Catalog::new(),
+            None,
+            None,
+        )
+        .expect("scenario must construct");
+        let xml = scenario.to_xml(version).expect("scenario must serialize");
+        let mut valid = 0;
+        assert_eq!(
+            unsafe { sg_xosc_validate_schema(xml.as_ptr(), xml.len(), &mut valid) },
+            SgStatus::Ok
+        );
+        assert_eq!(valid, 1);
+
+        let invalid = b"<OpenSCENARIO><FileHeader/></OpenSCENARIO>";
+        assert_eq!(
+            unsafe { sg_xosc_validate_schema(invalid.as_ptr(), invalid.len(), &mut valid) },
+            SgStatus::Ok
+        );
+        assert_eq!(valid, 0);
+    }
+
+    #[test]
+    fn reports_invalid_opendrive_and_unknown_road_inputs_without_panicking() {
+        let invalid = br#"<OpenDRIVE><header revMajor="1" revMinor="9"/><bogus/></OpenDRIVE>"#;
+        let mut valid = -1;
+        assert_eq!(
+            unsafe { sg_xodr_validate_schema(invalid.as_ptr(), invalid.len(), &mut valid) },
+            SgStatus::Ok
+        );
+        assert_eq!(valid, 0);
+
+        let name = b"errors";
+        let mut open_drive = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { sg_open_drive_new(name.as_ptr(), name.len(), &mut open_drive) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_open_drive_add_straight_road(open_drive, 1, 100.0, 1, 1, 3.0) },
+            SgStatus::Ok
+        );
+        assert_eq!(
+            unsafe { sg_open_drive_link_roads(open_drive, 1, 99) },
+            SgStatus::InvalidArgument
+        );
+        let mut len = 0;
+        let message = unsafe { sg_last_error_message(&mut len) };
+        let message = unsafe { std::slice::from_raw_parts(message, len) };
+        assert_eq!(
+            std::str::from_utf8(message).unwrap(),
+            "road 99 does not exist"
+        );
+        assert_eq!(unsafe { sg_open_drive_road_count(open_drive) }, 1);
+        unsafe { sg_open_drive_release(open_drive) };
     }
 }

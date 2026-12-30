@@ -9,7 +9,7 @@ use crate::xosc_parameters::{
 };
 use crate::{element_to_xml, map_engine_error, xml_to_element};
 
-#[pyclass(name = "Variable", module = "sg_python.xosc")]
+#[pyclass(name = "Variable", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyVariable {
     inner: Variable,
@@ -74,9 +74,15 @@ impl PyVariable {
     }
 }
 
-#[pyclass(name = "VariableDeclarations", module = "sg_python.xosc")]
+#[pyclass(name = "VariableDeclarations", module = "scenariogeneration.xosc")]
 pub(crate) struct PyVariableDeclarations {
-    inner: VariableDeclarations,
+    pub(crate) inner: VariableDeclarations,
+}
+
+impl PyVariableDeclarations {
+    pub(crate) fn from_inner(inner: VariableDeclarations) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -125,3 +131,5 @@ impl PyVariableDeclarations {
             .unwrap_or(false)
     }
 }
+
+impl_sg_version_methods!(PyVariable, PyVariableDeclarations);

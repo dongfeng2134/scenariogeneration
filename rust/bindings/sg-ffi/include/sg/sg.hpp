@@ -52,6 +52,24 @@ inline ::sg_axle raw_axle(const Axle &axle) noexcept {
 
 }  // namespace detail
 
+inline bool validate_xosc_schema(std::string_view xml) {
+    std::int32_t valid = 0;
+    detail::check(::sg_xosc_validate_schema(
+        reinterpret_cast<const std::uint8_t *>(xml.data()),
+        xml.size(),
+        &valid));
+    return valid != 0;
+}
+
+inline bool validate_xodr_schema(std::string_view xml) {
+    std::int32_t valid = 0;
+    detail::check(::sg_xodr_validate_schema(
+        reinterpret_cast<const std::uint8_t *>(xml.data()),
+        xml.size(),
+        &valid));
+    return valid != 0;
+}
+
 class Bytes {
 public:
     Bytes() : value_{nullptr, 0} {}
@@ -287,6 +305,125 @@ private:
     }
 
     ::sg_document *handle_;
+};
+
+class OpenDrive {
+public:
+    OpenDrive() : handle_(nullptr) {}
+    OpenDrive(const OpenDrive &) = delete;
+    OpenDrive &operator=(const OpenDrive &) = delete;
+
+    OpenDrive(OpenDrive &&other) noexcept
+        : handle_(std::exchange(other.handle_, nullptr)) {}
+
+    OpenDrive &operator=(OpenDrive &&other) noexcept {
+        if (this != &other) {
+            reset();
+            handle_ = std::exchange(other.handle_, nullptr);
+        }
+        return *this;
+    }
+
+    ~OpenDrive() {
+        reset();
+    }
+
+    static OpenDrive create(std::string_view name) {
+        OpenDrive document;
+        detail::check(::sg_open_drive_new(
+            reinterpret_cast<const std::uint8_t *>(name.data()),
+            name.size(),
+            &document.handle_));
+        return document;
+    }
+
+    void add_straight_road(
+        std::int32_t road_id,
+        double length,
+        std::int32_t left_lanes,
+        std::int32_t right_lanes,
+        double lane_width = 3.0) {
+        detail::check(::sg_open_drive_add_straight_road(
+            handle_, road_id, length, left_lanes, right_lanes, lane_width));
+    }
+
+    void link_roads(
+        std::int32_t predecessor_road_id,
+        std::int32_t successor_road_id) {
+        detail::check(::sg_open_drive_link_roads(
+            handle_, predecessor_road_id, successor_road_id));
+    }
+
+    void set_road_elevation(
+        std::int32_t road_id,
+        double s,
+        double a,
+        double b,
+        double c,
+        double d) {
+        detail::check(::sg_open_drive_set_road_elevation(
+            handle_, road_id, s, a, b, c, d));
+    }
+
+    void set_road_superelevation(
+        std::int32_t road_id,
+        double s,
+        double a,
+        double b,
+        double c,
+        double d) {
+        detail::check(::sg_open_drive_set_road_superelevation(
+            handle_, road_id, s, a, b, c, d));
+    }
+
+    void adjust_roads_and_lanes() {
+        detail::check(::sg_open_drive_adjust_roads_and_lanes(handle_));
+    }
+
+    void adjust_elevations() {
+        detail::check(::sg_open_drive_adjust_elevations(handle_));
+    }
+
+    void adjust_roadmarks() {
+        detail::check(::sg_open_drive_adjust_roadmarks(handle_));
+    }
+
+    std::string serialize_xml() const {
+        Bytes bytes;
+        detail::check(::sg_open_drive_serialize_xml(handle_, bytes.raw()));
+        return std::string(bytes.view());
+    }
+
+    std::size_t road_count() const noexcept {
+        return ::sg_open_drive_road_count(handle_);
+    }
+
+    std::vector<std::string> warnings() const {
+        std::vector<std::string> result;
+        const std::size_t count = ::sg_open_drive_warning_count(handle_);
+        result.reserve(count);
+        for (std::size_t index = 0; index < count; ++index) {
+            std::size_t len = 0;
+            const auto *message =
+                ::sg_open_drive_warning_message(handle_, index, &len);
+            result.emplace_back(reinterpret_cast<const char *>(message), len);
+        }
+        return result;
+    }
+
+    ::sg_open_drive *raw() const noexcept {
+        return handle_;
+    }
+
+private:
+    void reset() noexcept {
+        if (handle_ != nullptr) {
+            ::sg_open_drive_release(handle_);
+            handle_ = nullptr;
+        }
+    }
+
+    ::sg_open_drive *handle_;
 };
 
 inline std::uint32_t abi_version() noexcept {

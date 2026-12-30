@@ -1,7 +1,13 @@
 [workspace]
 resolver = "3"
+default-members = [
+    "crates/sg-engine",
+    "crates/sg-cli",
+    "bindings/sg-ffi",
+]
 members = [
     "crates/sg-engine",
+    "crates/sg-cli",
     "bindings/sg-ffi",
     "bindings/sg-python",
 ]

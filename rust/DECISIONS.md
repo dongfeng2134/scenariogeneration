@@ -22,11 +22,13 @@ Context: Mirroring all historical Python classes in the stable ABI would make
 the Python object model permanent and create an unmanageable compatibility
 surface.
 
-Decision: Expose versioned, capability-oriented operations with opaque handles.
-Rich C++ ergonomics belong in a header-only wrapper over the same C ABI.
+Decision: Expose versioned, capability-oriented operations with opaque
+handles. Rich C++ ergonomics belong in a header-only wrapper over the same C
+ABI.
 
-Consequences: Python keeps responsibility for its historical class hierarchy.
-C callers get stable document/operation functions rather than Rust layouts.
+Consequences: Python keeps its historical class surface at the adaptor
+boundary. C callers get stable document/operation functions rather than Rust
+layouts.
 
 ## ADR-003: Explicit document versions
 
@@ -71,3 +73,98 @@ preserves the previous lossy behavior.
 
 Consequences: The default Rust, C ABI, and Python behavior fixes the defect.
 Compatibility tests exercise both profiles against recorded behavior.
+
+## ADR-006: Embed and execute XSD validation in Rust
+
+Status: accepted (2026-12-30)
+
+Context: Python previously used an external schema-validation path. A final
+Rust build and runtime must not require Python, libxml2, network access, or
+files beside an installed binary, and validation must still be real XSD
+validation rather than a permissive syntax approximation.
+
+Decision: Compile embedded OpenSCENARIO and OpenDRIVE XSD files with
+`xsd-schema` 0.4.1 using XSD 1.1 support. Vendor the schemas under
+`rust/crates/sg-engine/schemas/`, load them with `include_str!`, strip
+`xsi:schemaLocation` hints only from a validation copy, and cache compiled
+schemas in thread-local storage.
+
+Consequences: `sg-engine`, `sg-ffi`, and the Python wheel validate without a
+Python package tree or runtime schema files. The Rust crate package is
+standalone, and both valid and invalid XML are reported through the normal
+structured API.
+
+## ADR-007: Stable C ABI v1.4 is capability-oriented
+
+Status: accepted (2026-12-30)
+
+Context: C/C++ callers need a stable binary boundary without inheriting the
+historical Python class hierarchy or Rust memory layout.
+
+Decision: Keep opaque `sg_document` and `sg_open_drive` handles. ABI v1.4 adds
+embedded schema validation plus OpenDRIVE authoring for straight roads, road
+linking, elevation/superelevation, adjustment, serialization, road counts, and
+warnings. C++ convenience stays in the header-only `sg.hpp` wrapper.
+
+Consequences: The C ABI remains small and versioned. It intentionally does not
+mirror every Python class; callers that need the full object graph use the
+Rust API or the Python compatibility surface.
+
+## ADR-008: One native drop-in Python module
+
+Status: accepted (2026-12-30)
+
+Context: Python callers import `scenariogeneration`, including nested
+submodules, and the migration must remove Python fallback paths rather than
+keep two implementations alive.
+
+Decision: Build the extension with the Rust library name
+`scenariogeneration`, register all compatibility submodules in `sys.modules`,
+set `__path__` on package-like submodules, and expose only the PyO3 extension
+under the distribution package name. Keep historical `VersionBase` state in
+the adapter, not in the core.
+
+Consequences: `import scenariogeneration` and nested imports resolve to the
+native extension with no Python implementation fallback. A single wheel
+serves the Python compatibility surface.
+
+## ADR-009: Ship a pure-native maturin wheel
+
+Status: accepted (2026-12-30)
+
+Context: Installing the package must not copy the original Python source tree
+or its schema files into the wheel, and the wheel must work from a clean
+environment outside the repository.
+
+Decision: Use maturin with `extension-layout = "top-level"` and an empty
+`rust/python` placeholder as `python-source`. Build an `abi3` wheel containing
+only `scenariogeneration` (the compiled extension) and distribution metadata.
+Keep the original Python package only as a reference and compatibility test
+oracle.
+
+Consequences: The resulting wheel contains zero `.py` implementation files and
+one native extension. Rust build verification uses only files inside the Rust
+workspace.
+
+## ADR-010: CLI plus repository Skill; defer MCP
+
+Status: accepted (2026-12-30)
+
+Context: Humans, CI jobs, and coding agents need a low-friction way to
+validate, inspect, format, and minimally generate OpenSCENARIO/OpenDRIVE
+files. These operations are local, deterministic, and file-based. A
+long-lived MCP server would add process lifecycle, transport configuration,
+and an extra deployment surface without unlocking capabilities that a shell
+CLI lacks.
+
+Decision: Ship the `sg-cli` Rust binary named `scenariogeneration` with
+`validate`, `inspect`, `format`, `xodr straight-road`, and `version`
+subcommands. Provide stable JSON output where useful and exit codes `0`
+(success), `1` (invalid/check mismatch), and `2` (I/O/usage/engine error).
+Place the agent workflow in `skills/scenariogeneration/` with progressive
+references and evaluation prompts. Do not add an MCP server in this change.
+
+Consequences: Any shell-capable agent or CI runner can use the same CLI and
+Skill without a daemon. Complex authoring stays in the Rust/Python APIs rather
+than becoming a brittle CLI configuration DSL. An MCP adapter can later wrap
+the engine or CLI if remote or non-shell clients require one.

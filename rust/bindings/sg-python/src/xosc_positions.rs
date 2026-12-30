@@ -24,7 +24,7 @@ use crate::{element_to_xml, map_engine_error, xml_to_element};
 
 macro_rules! py_position_enum {
     ($rust:ty, $name:literal, $py:ident, [$(($attr:ident, $member:ident)),+ $(,)?]) => {
-        #[pyclass(name = $name, module = "sg_python.xosc")]
+        #[pyclass(name = $name, module = "scenariogeneration.xosc")]
         #[derive(Clone)]
         pub(crate) struct $py {
             inner: $rust,
@@ -82,10 +82,10 @@ impl PyRouteStrategy {
     }
 }
 
-#[pyclass(name = "LaneLayerType", module = "sg_python.xosc")]
+#[pyclass(name = "LaneLayerType", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyLaneLayerType {
-    inner: LaneLayerType,
+    pub(crate) inner: LaneLayerType,
 }
 
 #[pymethods]
@@ -135,7 +135,7 @@ fn route_strategy_from_any(value: &Bound<'_, PyAny>) -> PyResult<RouteStrategy> 
     enum_fallback_type_error(value, "RouteStrategy")
 }
 
-fn lane_layer_from_any(value: &Bound<'_, PyAny>) -> PyResult<LaneLayerType> {
+pub(crate) fn lane_layer_from_any(value: &Bound<'_, PyAny>) -> PyResult<LaneLayerType> {
     if let Ok(value) = value.extract::<PyRef<'_, PyLaneLayerType>>() {
         return Ok(value.inner.clone());
     }
@@ -199,7 +199,7 @@ fn integer_string_from_any(value: &Bound<'_, PyAny>) -> PyResult<String> {
     )))
 }
 
-fn position_from_any(value: &Bound<'_, PyAny>) -> PyResult<Position> {
+pub(crate) fn position_from_any(value: &Bound<'_, PyAny>) -> PyResult<Position> {
     if let Ok(value) = value.extract::<PyRef<'_, PyWorldPosition>>() {
         return Ok(Position::World(value.inner.clone()));
     }
@@ -273,7 +273,7 @@ fn trajectory_ref_from_any(value: &Bound<'_, PyAny>) -> PyResult<TrajectoryRef> 
     ))
 }
 
-#[pyclass(name = "WorldPosition", module = "sg_python.xosc")]
+#[pyclass(name = "WorldPosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyWorldPosition {
     inner: WorldPosition,
@@ -401,7 +401,7 @@ macro_rules! impl_position_xml_and_equality {
     };
 }
 
-#[pyclass(name = "RelativeWorldPosition", module = "sg_python.xosc")]
+#[pyclass(name = "RelativeWorldPosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRelativeWorldPosition {
     inner: RelativeWorldPosition,
@@ -460,7 +460,7 @@ impl PyRelativeWorldPosition {
     }
 }
 
-#[pyclass(name = "RelativeObjectPosition", module = "sg_python.xosc")]
+#[pyclass(name = "RelativeObjectPosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRelativeObjectPosition {
     inner: RelativeObjectPosition,
@@ -519,7 +519,7 @@ impl PyRelativeObjectPosition {
     }
 }
 
-#[pyclass(name = "RoadPosition", module = "sg_python.xosc")]
+#[pyclass(name = "RoadPosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRoadPosition {
     inner: RoadPosition,
@@ -572,7 +572,7 @@ impl PyRoadPosition {
     }
 }
 
-#[pyclass(name = "RelativeRoadPosition", module = "sg_python.xosc")]
+#[pyclass(name = "RelativeRoadPosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRelativeRoadPosition {
     inner: RelativeRoadPosition,
@@ -625,7 +625,7 @@ impl PyRelativeRoadPosition {
     }
 }
 
-#[pyclass(name = "LanePosition", module = "sg_python.xosc")]
+#[pyclass(name = "LanePosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyLanePosition {
     inner: LanePosition,
@@ -716,7 +716,7 @@ impl PyLanePosition {
     }
 }
 
-#[pyclass(name = "RelativeLanePosition", module = "sg_python.xosc")]
+#[pyclass(name = "RelativeLanePosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRelativeLanePosition {
     inner: RelativeLanePosition,
@@ -789,7 +789,7 @@ impl PyRelativeLanePosition {
     }
 }
 
-#[pyclass(name = "GeoPosition", module = "sg_python.xosc")]
+#[pyclass(name = "GeoPosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyGeoPosition {
     inner: GeoPosition,
@@ -875,7 +875,7 @@ impl PyGeoPosition {
     }
 }
 
-fn position_to_py(py: Python<'_>, position: Position) -> PyResult<Py<PyAny>> {
+pub(crate) fn position_to_py(py: Python<'_>, position: Position) -> PyResult<Py<PyAny>> {
     match position {
         Position::World(inner) => Ok(Py::new(py, PyWorldPosition { inner })?.into_any()),
         Position::RelativeWorld(inner) => {
@@ -944,7 +944,10 @@ fn trajectory_ref_to_py(py: Python<'_>, reference: &TrajectoryRef) -> PyResult<P
     }
 }
 
-#[pyclass(name = "RoutePositionOfCurrentEntity", module = "sg_python.xosc")]
+#[pyclass(
+    name = "RoutePositionOfCurrentEntity",
+    module = "scenariogeneration.xosc"
+)]
 #[derive(Clone)]
 pub(crate) struct PyRoutePositionOfCurrentEntity {
     inner: RoutePositionOfCurrentEntity,
@@ -1006,7 +1009,10 @@ impl PyRoutePositionOfCurrentEntity {
     }
 }
 
-#[pyclass(name = "RoutePositionInRoadCoordinates", module = "sg_python.xosc")]
+#[pyclass(
+    name = "RoutePositionInRoadCoordinates",
+    module = "scenariogeneration.xosc"
+)]
 #[derive(Clone)]
 pub(crate) struct PyRoutePositionInRoadCoordinates {
     inner: RoutePositionInRoadCoordinates,
@@ -1074,7 +1080,10 @@ impl PyRoutePositionInRoadCoordinates {
     }
 }
 
-#[pyclass(name = "RoutePositionInLaneCoordinates", module = "sg_python.xosc")]
+#[pyclass(
+    name = "RoutePositionInLaneCoordinates",
+    module = "scenariogeneration.xosc"
+)]
 #[derive(Clone)]
 pub(crate) struct PyRoutePositionInLaneCoordinates {
     inner: RoutePositionInLaneCoordinates,
@@ -1150,7 +1159,7 @@ impl PyRoutePositionInLaneCoordinates {
     }
 }
 
-#[pyclass(name = "TrajectoryPosition", module = "sg_python.xosc")]
+#[pyclass(name = "TrajectoryPosition", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyTrajectoryPosition {
     inner: TrajectoryPosition,
@@ -1222,7 +1231,7 @@ impl PyTrajectoryPosition {
     }
 }
 
-#[pyclass(name = "Motion", module = "sg_python.xosc")]
+#[pyclass(name = "Motion", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyMotion {
     inner: Motion,
@@ -1335,7 +1344,7 @@ fn shape_to_py(py: Python<'_>, shape: &TrajectoryShape) -> PyResult<Py<PyAny>> {
     }
 }
 
-#[pyclass(name = "Polyline", module = "sg_python.xosc")]
+#[pyclass(name = "Polyline", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyPolyline {
     inner: Polyline,
@@ -1432,7 +1441,7 @@ impl PyPolyline {
     }
 }
 
-#[pyclass(name = "Clothoid", module = "sg_python.xosc")]
+#[pyclass(name = "Clothoid", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyClothoid {
     inner: Clothoid,
@@ -1516,7 +1525,7 @@ impl PyClothoid {
     }
 }
 
-#[pyclass(name = "ControlPoint", module = "sg_python.xosc")]
+#[pyclass(name = "ControlPoint", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyControlPoint {
     inner: ControlPoint,
@@ -1582,7 +1591,7 @@ impl PyControlPoint {
     }
 }
 
-#[pyclass(name = "Nurbs", module = "sg_python.xosc")]
+#[pyclass(name = "Nurbs", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyNurbs {
     inner: Nurbs,
@@ -1681,10 +1690,10 @@ impl PyNurbs {
     }
 }
 
-#[pyclass(name = "Polygon", module = "sg_python.xosc")]
+#[pyclass(name = "Polygon", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyPolygon {
-    inner: Polygon,
+    pub(crate) inner: Polygon,
 }
 
 #[pymethods]
@@ -1760,10 +1769,10 @@ fn road_cursor_from_any(value: &Bound<'_, PyAny>) -> PyResult<RoadCursor> {
     Ok(RoadCursor::new(road_id, s, lanes))
 }
 
-#[pyclass(name = "RoadRange", module = "sg_python.xosc")]
+#[pyclass(name = "RoadRange", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRoadRange {
-    inner: RoadRange,
+    pub(crate) inner: RoadRange,
 }
 
 #[pymethods]
@@ -1870,7 +1879,7 @@ impl PyRoadRange {
     }
 }
 
-#[pyclass(name = "ClothoidSplineSegment", module = "sg_python.xosc")]
+#[pyclass(name = "ClothoidSplineSegment", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyClothoidSplineSegment {
     inner: ClothoidSplineSegment,
@@ -1975,7 +1984,7 @@ impl PyClothoidSplineSegment {
     }
 }
 
-#[pyclass(name = "ClothoidSpline", module = "sg_python.xosc")]
+#[pyclass(name = "ClothoidSpline", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyClothoidSpline {
     inner: ClothoidSpline,
@@ -2045,7 +2054,7 @@ impl PyClothoidSpline {
     }
 }
 
-#[pyclass(name = "Waypoint", module = "sg_python.xosc")]
+#[pyclass(name = "Waypoint", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyWaypoint {
     inner: Waypoint,
@@ -2108,10 +2117,10 @@ impl PyWaypoint {
     }
 }
 
-#[pyclass(name = "Route", module = "sg_python.xosc")]
+#[pyclass(name = "Route", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyRoute {
-    inner: Route,
+    pub(crate) inner: Route,
 }
 
 #[pymethods]
@@ -2203,10 +2212,10 @@ impl PyRoute {
     }
 }
 
-#[pyclass(name = "Trajectory", module = "sg_python.xosc")]
+#[pyclass(name = "Trajectory", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyTrajectory {
-    inner: Trajectory,
+    pub(crate) inner: Trajectory,
 }
 
 #[pymethods]
@@ -2316,6 +2325,41 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyWaypoint>()?;
     module.add_class::<PyRoute>()?;
     module.add_class::<PyTrajectory>()?;
+    Ok(())
+}
+
+#[pyclass(name = "_PositionFactory", module = "scenariogeneration.xosc.position")]
+struct PyPositionFactory;
+
+#[pymethods]
+impl PyPositionFactory {
+    #[staticmethod]
+    fn parse_position(py: Python<'_>, element: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+        let xml = element_to_xml(element)?;
+        let position =
+            Position::parse_xml(&xml, state::current_version()).map_err(map_engine_error)?;
+        position_to_py(py, position)
+    }
+}
+
+#[pyclass(name = "_ShapeFactory", module = "scenariogeneration.xosc.position")]
+struct PyShapeFactory;
+
+#[pymethods]
+impl PyShapeFactory {
+    #[staticmethod]
+    fn parse_shape(py: Python<'_>, element: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+        let xml = element_to_xml(element)?;
+        let shape =
+            TrajectoryShape::parse_xml(&xml, state::current_version()).map_err(map_engine_error)?;
+        shape_to_py(py, &shape)
+    }
+}
+
+pub(crate) fn register_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    register(module)?;
+    module.add_class::<PyPositionFactory>()?;
+    module.add_class::<PyShapeFactory>()?;
     Ok(())
 }
 

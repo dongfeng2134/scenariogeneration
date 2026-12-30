@@ -876,3 +876,165 @@ impl fmt::Display for LaneLayerType {
         formatter.write_str(self.raw_name())
     }
 }
+
+macro_rules! bounded_versioned_enum {
+    (
+        $type_name:ident,
+        $wire_type:literal,
+        [$(
+            ($ctor:ident, $wire:literal, $min:literal, $max:literal, $replacement:expr)
+        ),+ $(,)?]
+    ) => {
+        #[derive(Debug, Clone)]
+        pub struct $type_name(VersionedEnum);
+
+        impl $type_name {
+            $(
+                pub fn $ctor() -> Self {
+                    Self(VersionedEnum::defined(
+                        $wire_type,
+                        $wire,
+                        $min,
+                        $max,
+                        $replacement,
+                    ))
+                }
+            )+
+
+            pub fn parse(value: &str) -> Result<Self, Error> {
+                match value {
+                    $($wire => Ok(Self::$ctor()),)+
+                    value if value.starts_with('$') => Ok(Self(VersionedEnum::parsed(
+                        $wire_type,
+                        value,
+                        &[$($wire),+],
+                    )?)),
+                    value => Err(Error::invalid_enum($wire_type, value)),
+                }
+            }
+
+            pub fn wire_name(
+                &self,
+                version: OpenScenarioVersion,
+            ) -> Result<(&str, Vec<Warning>), Error> {
+                self.0.wire_name(version)
+            }
+
+            pub fn raw_name(&self) -> &str {
+                self.0.raw_name()
+            }
+        }
+
+        impl PartialEq for $type_name {
+            fn eq(&self, other: &Self) -> bool {
+                self.0 == other.0
+            }
+        }
+
+        impl Eq for $type_name {}
+
+        impl fmt::Display for $type_name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(self.raw_name())
+            }
+        }
+    };
+}
+
+bounded_versioned_enum!(
+    ConditionEdge,
+    "ConditionEdge",
+    [
+        (rising, "rising", 0, 4, None),
+        (falling, "falling", 0, 4, None),
+        (rising_or_falling, "risingOrFalling", 0, 4, None),
+        (none, "none", 0, 4, None),
+    ]
+);
+
+bounded_versioned_enum!(
+    TriggeringEntitiesRule,
+    "TriggeringEntitiesRule",
+    [(any, "any", 0, 4, None), (all, "all", 0, 4, None),]
+);
+
+bounded_versioned_enum!(
+    RelativeDistanceType,
+    "RelativeDistanceType",
+    [
+        (longitudinal, "longitudinal", 0, 4, None),
+        (lateral, "lateral", 0, 4, None),
+        (cartesian_distance, "cartesianDistance", 0, 0, None),
+        (euclidian_distance, "euclidianDistance", 1, 4, None),
+    ]
+);
+
+bounded_versioned_enum!(
+    RoutingAlgorithm,
+    "RoutingAlgorithm",
+    [
+        (assigned_route, "assignedRoute", 2, 4, None),
+        (fastest, "fastest", 2, 4, None),
+        (least_intersections, "leastIntersections", 2, 4, None),
+        (shortest, "shortest", 2, 4, None),
+        (undefined, "undefined", 2, 4, None),
+    ]
+);
+
+bounded_versioned_enum!(
+    DirectionalDimension,
+    "DirectionalDimension",
+    [
+        (longitudinal, "longitudinal", 2, 4, None),
+        (lateral, "lateral", 2, 4, None),
+        (vertical, "vertical", 2, 4, None),
+    ]
+);
+
+bounded_versioned_enum!(
+    AngleType,
+    "AngleType",
+    [
+        (heading, "heading", 3, 4, None),
+        (pitch, "pitch", 3, 4, None),
+        (roll, "roll", 3, 4, None),
+    ]
+);
+
+bounded_versioned_enum!(
+    StoryboardElementType,
+    "StoryboardElementType",
+    [
+        (story, "story", 0, 4, None),
+        (act, "act", 0, 4, None),
+        (maneuver, "maneuver", 0, 4, None),
+        (event, "event", 0, 4, None),
+        (action, "action", 0, 4, None),
+        (maneuver_group, "maneuverGroup", 0, 4, None),
+    ]
+);
+
+bounded_versioned_enum!(
+    StoryboardElementState,
+    "StoryboardElementState",
+    [
+        (start_transition, "startTransition", 0, 4, None),
+        (end_transition, "endTransition", 0, 4, None),
+        (stop_transition, "stopTransition", 0, 4, None),
+        (skip_transition, "skipTransition", 0, 4, None),
+        (complete_state, "completeState", 0, 4, None),
+        (running_state, "runningState", 0, 4, None),
+        (standby_state, "standbyState", 0, 4, None),
+    ]
+);
+
+bounded_versioned_enum!(
+    Priority,
+    "Priority",
+    [
+        (overwrite, "overwrite", 0, 1, Some("override")),
+        (override_priority, "override", 2, 4, None),
+        (skip, "skip", 0, 4, None),
+        (parallel, "parallel", 0, 4, None),
+    ]
+);

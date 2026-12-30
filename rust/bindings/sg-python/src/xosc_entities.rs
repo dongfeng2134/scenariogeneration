@@ -13,7 +13,7 @@ use crate::xosc_parameters::{
 };
 use crate::{PyProperties, element_to_xml, map_engine_error, xml_to_element};
 
-#[pyclass(name = "ObjectType", module = "sg_python.xosc")]
+#[pyclass(name = "ObjectType", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyObjectType {
     inner: ObjectType,
@@ -72,7 +72,7 @@ impl PyObjectType {
 
 macro_rules! py_class_enum {
     ($rust:ty, $name:literal, $field:ident) => {
-        #[pyclass(name = $name, module = "sg_python.xosc")]
+        #[pyclass(name = $name, module = "scenariogeneration.xosc")]
         #[derive(Clone)]
         pub(crate) struct $field {
             inner: $rust,
@@ -316,7 +316,7 @@ impl PyMiscObjectCategory {
     }
 }
 
-#[pyclass(name = "Axle", module = "sg_python.xosc")]
+#[pyclass(name = "Axle", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyAxle {
     pub(crate) inner: Axle,
@@ -372,7 +372,7 @@ impl PyAxle {
     }
 }
 
-#[pyclass(name = "Axles", module = "sg_python.xosc")]
+#[pyclass(name = "Axles", module = "scenariogeneration.xosc")]
 pub(crate) struct PyAxles {
     inner: Axles,
 }
@@ -438,7 +438,7 @@ impl PyAxles {
     }
 }
 
-#[pyclass(name = "EntityRef", module = "sg_python.xosc")]
+#[pyclass(name = "EntityRef", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyEntityRef {
     inner: EntityRef,
@@ -486,9 +486,14 @@ impl PyEntityRef {
             .map(|other| self.inner == other.inner)
             .unwrap_or(false)
     }
+
+    #[getter]
+    fn entity(&self) -> &str {
+        self.inner.entity()
+    }
 }
 
-#[pyclass(name = "Entity", module = "sg_python.xosc")]
+#[pyclass(name = "Entity", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyEntity {
     pub(crate) inner: Entity,
@@ -593,7 +598,7 @@ impl PyEntity {
     }
 }
 
-#[pyclass(name = "Pedestrian", module = "sg_python.xosc")]
+#[pyclass(name = "Pedestrian", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyPedestrian {
     pub(crate) inner: Pedestrian,
@@ -702,7 +707,7 @@ impl PyPedestrian {
     }
 }
 
-#[pyclass(name = "MiscObject", module = "sg_python.xosc")]
+#[pyclass(name = "MiscObject", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyMiscObject {
     pub(crate) inner: MiscObject,
@@ -798,7 +803,7 @@ impl PyMiscObject {
     }
 }
 
-#[pyclass(name = "Center", module = "sg_python.xosc")]
+#[pyclass(name = "Center", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyCenter {
     inner: Center,
@@ -842,7 +847,7 @@ impl PyCenter {
     }
 }
 
-#[pyclass(name = "Dimensions", module = "sg_python.xosc")]
+#[pyclass(name = "Dimensions", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyDimensions {
     inner: Dimensions,
@@ -890,7 +895,7 @@ impl PyDimensions {
     }
 }
 
-#[pyclass(name = "BoundingBox", module = "sg_python.xosc")]
+#[pyclass(name = "BoundingBox", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyBoundingBox {
     pub(crate) inner: BoundingBox,
@@ -1001,3 +1006,19 @@ pub(crate) fn role_from_any(value: &Bound<'_, PyAny>) -> PyResult<Role> {
     }
     enum_fallback_type_error(value, "Role")
 }
+
+impl_sg_version_methods!(
+    PyObjectType,
+    PyRole,
+    PyPedestrianCategory,
+    PyMiscObjectCategory,
+    PyAxle,
+    PyAxles,
+    PyEntityRef,
+    PyEntity,
+    PyPedestrian,
+    PyMiscObject,
+    PyCenter,
+    PyDimensions,
+    PyBoundingBox,
+);

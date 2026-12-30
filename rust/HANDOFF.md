@@ -1,51 +1,204 @@
 # Handoff
 
-Checkpoints 1–6 are complete. Python, Rust, and C/C++ remain independent front
-doors over one Rust engine.
+Status: ready for human acceptance. Migration and cross-platform verification
+completed on 2026-12-30.
 
-## Implemented
+The repository now has one pure-Rust engine, three language front doors, and a
+deterministic CLI:
 
-- compatibility profiles, structured errors and warnings;
-- XOSC FileHeader/Properties/License;
-- Parameter/Variable declarations and constraints;
-- entity foundations: NumericValue, Axle/Axles, ObjectType, EntityRef, Entity;
-- geometry and catalog entities:
-  - Center/Dimensions/BoundingBox;
-  - Pedestrian, MiscObject, Vehicle;
-  - DynamicsConstraints, HitchCoupler;
-  - CatalogReference, ParameterAssignment, Controller, ControllerType;
-  - ExternalObjectReference, ScenarioObject, Entities;
-- catalog, timing, traffic and motion primitives:
-  - Catalog, Orientation, TransitionDynamics, TimeReference;
-  - TrafficSignalState, Phase, TrafficSignalController, TrafficDefinition;
-  - every Position variant, Route/Trajectory references and shapes;
-- C ABI v1.3 can parse/serialize the new fragments and retains explicit handle,
-  byte, warning, and error ownership;
-- PyO3 compatibility classes cover all implemented models, ElementTree
-  conversion, exception mapping, and binding-local VersionBase state.
+- Rust: `sg-engine` native API;
+- Python: PyO3 module `scenariogeneration`;
+- C/C++: stable C ABI v1.4 (`sg-ffi`) with `sg.h` and header-only `sg.hpp`.
+- CLI/CI/agent: `sg-cli`, installed as the `scenariogeneration` executable.
 
-## Verification
+An Agent Skill at `skills/scenariogeneration/` teaches shell-capable agents
+when to use the CLI and when to move to the Rust, Python, or C/C++ APIs. MCP
+is intentionally deferred by ADR-010 because these local file workflows gain
+no capability from a daemon or transport layer.
 
-- `cargo test --workspace`: 61 tests passed;
-- `cargo clippy --workspace --all-targets -- -D warnings`: passed;
-- `cargo fmt --all -- --check`: passed;
-- Python smoke tests: passed;
-- Python differential checks against the original package: passed for entity
-  models, Entities, traffic models and the complete Position graph;
-- C/C++ smoke sources: passed Clang syntax checks;
-- C ABI v1.3 dynamic library: passed runtime checks.
+The Rust core owns OpenSCENARIO 1.0/1.1/1.2/1.3.1/1.4, OpenDRIVE 1.8/1.9,
+ScenarioGenerator, XML ordering, version rules, warnings, and embedded XSD
+validation. The original Python tree is kept only as a behavioral reference
+and compatibility-test oracle; the built wheel has no Python implementation
+files and does not fall back to the original package.
 
-## Open issues
+## Verified results
 
-- C ABI can parse/serialize the newest entity fragments but does not yet expose
-  direct authoring functions for every model.
-- Python still lacks direct legacy mutation of every public attribute and
-  class-level `VersionBase.version_*` attribute emulation.
-- Maturin wheel packaging and cross-platform CI are not configured yet.
-- Catalog file I/O and the Scenario/Storyboard/action/trigger graph remain to
-  be migrated.
+Final verification covers Windows x86_64, WSL Ubuntu 22.04 x86_64, macOS
+arm64, and Kiri Ubuntu 22.04 because Kiri was explicitly selected to verify
+Linux ARM64. Tool versions and reproduction commands are recorded in
+[CROSS_PLATFORM.md](CROSS_PLATFORM.md).
 
-## Next wave
+| Check | Final result |
+| --- | --- |
+| Rust formatting (`cargo fmt --all -- --check`) | passed on all four targets |
+| Rust Clippy (`--workspace --all-targets -- -D warnings`) | passed on all four targets |
+| `cargo test --manifest-path rust/Cargo.toml --workspace` | 188 passed on all four targets |
+| `cargo package -p sg-engine --allow-dirty --offline` | passed without the Python tree |
+| Python compatibility suite (`run_upstream_pytest.py`) | 1918 passed on all four targets |
+| Native Python smoke (`smoke.py`) | passed |
+| C/C++ header syntax and runtime smoke | C=0, C++=0 on all four targets |
+| CLI integration tests | 5 passed on all four targets |
+| CLI command smoke (`version`, generate, validate, inspect, format) | passed on all four targets |
+| maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
+| isolated wheel import outside repository | passed on all four targets |
+| Agent Skill content and reference links | present, mutually consistent, and exercised with CLI scenarios |
 
-Complete the XOSC actions/triggers/storyboard/scenario waves, remaining XOSC
-utility and file-I/O types, then the OpenDRIVE engine and ScenarioGenerator.
+Python reports 68 expected upstream deprecation/roadmark warnings in a normal
+single-process run. The ARM64 xdist run reports 112 because each parallel
+worker emits the same expected warning set; there are no failures.
+
+## Artifacts produced during verification
+
+- PyO3 extension: `rust/target/debug/scenariogeneration.dll`
+- maturin wheel: `rust/target/wheels/scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl`
+- macOS wheel: `macosx_11_0_arm64` tag, 7 entries, 0 `.py`, 1 `.so`
+- WSL wheel: `manylinux_2_35_x86_64` tag, 7 entries, 0 `.py`, 1 `.so`
+- Kiri ARM64 wheel: `manylinux_2_35_aarch64` tag, 7 entries, 0 `.py`, 1 `.so`
+- Shared engine library: `rust/target/debug/sg_engine` build outputs
+- C ABI library: `rust/target/debug/sg_ffi.dll` (and platform-specific companion files)
+- CLI executable: `rust/target/debug/scenariogeneration` (`scenariogeneration.exe`
+  on Windows)
+- Agent Skill: `skills/scenariogeneration/SKILL.md`
+- Public headers:
+  - `rust/bindings/sg-ffi/include/sg/sg.h`
+  - `rust/bindings/sg-ffi/include/sg/sg.hpp`
+
+## Human acceptance checklist
+
+1. Run the Rust gates from the repository root:
+
+   ```powershell
+   cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+   cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+   cargo test --manifest-path rust/Cargo.toml --workspace
+   ```
+
+   Expected: formatting and Clippy succeed; 188 workspace tests pass.
+
+2. Verify the CLI and the three exit-code classes:
+
+   ```powershell
+   cargo build --manifest-path rust/Cargo.toml -p sg-cli
+   $scg = ".\rust\target\debug\scenariogeneration.exe"
+   & $scg version --json
+   & $scg xodr straight-road --name demo --id 1 --length 100 `
+     --output "$env:TEMP\demo.xodr"
+   & $scg validate "$env:TEMP\demo.xodr" --kind xodr --json
+   & $scg inspect "$env:TEMP\demo.xodr" --json
+   & $scg format "$env:TEMP\demo.xodr" --check
+   ```
+
+   Expected: `version` lists the two standards and five commands; the road is
+   generated, reports `"valid": true`, inspects as OpenDRIVE 1.9, and
+   `format --check` exits `0`. Exit `1` means schema-invalid or formatting
+   differs; exit `2` means I/O, usage, XML parse, or engine failure.
+
+3. Verify the Agent Skill entry point:
+
+   - Read `skills/scenariogeneration/SKILL.md`, `references/cli.md`, and
+     `references/library.md`.
+   - Confirm all three prompts in `skills/scenariogeneration/evals/evals.json`
+     route to the bounded CLI commands they describe and escalate complex
+     authoring to the library APIs.
+   - Expected behavior: the agent inspects/validates before editing, branches
+     on exit code plus JSON `valid`, and never bypasses embedded XSD checks.
+
+4. Verify the Rust crate is self-contained:
+
+   ```powershell
+   cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline
+   ```
+
+   Expected: packaging succeeds and the standalone crate verification builds
+   from the packaged files without the Python package tree.
+
+5. Verify Python compatibility:
+
+   ```powershell
+   cargo build --manifest-path rust/Cargo.toml -p sg-python
+   uv run --isolated --no-project --python 3.12 --with pytest `
+     --with-requirements requirements.txt `
+     python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+   ```
+
+   Expected: `1918 passed` (with the known 68 upstream warnings).
+
+6. Build and inspect the pure-native wheel:
+
+   ```powershell
+   uv run --isolated --no-project --python 3.12 --with maturin `
+     maturin build --profile dev --out rust/target/wheels
+   ```
+
+   Expected: one `scenariogeneration-...whl` is produced. Inspect its entries
+   with any ZIP tool: it must contain `scenariogeneration.pyd` and
+   `scenariogeneration-*.dist-info/` only; there must be no `.py` source files.
+
+7. Verify the wheel from a clean environment outside the repository:
+
+   ```powershell
+   $wheel = (Get-ChildItem rust\target\wheels\scenariogeneration-*.whl |
+     Select-Object -First 1).FullName
+   Set-Location $env:TEMP
+   uv run --isolated --no-project --python 3.12 --with $wheel python -c `
+     "import scenariogeneration as sg; from scenariogeneration import xodr, xosc; print(sg.__file__); print(xodr.OpenDrive, xosc.FileHeader)"
+   ```
+
+   Expected: import succeeds, `sg.__file__` points into the isolated
+   environment's `site-packages`, and it is the native `.pyd` extension.
+
+8. Verify C/C++ headers and runtime smoke:
+
+   ```powershell
+   cargo build --manifest-path rust/Cargo.toml -p sg-ffi
+   clang -std=c11 -Wall -Wextra -Werror -fsyntax-only `
+     -I rust/bindings/sg-ffi/include rust/bindings/sg-ffi/tests/header_smoke.c
+   clang++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only `
+     -I rust/bindings/sg-ffi/include rust/bindings/sg-ffi/tests/header_smoke.cpp
+   ```
+
+   On the verified Windows x64/Clang setup, link and run:
+
+   ```powershell
+   clang -std=c11 -I rust/bindings/sg-ffi/include `
+     rust/bindings/sg-ffi/tests/header_smoke.c `
+     rust/target/debug/sg_ffi.dll.lib -o rust/target/debug/header_smoke_c.exe
+   clang++ -std=c++17 -I rust/bindings/sg-ffi/include `
+     rust/bindings/sg-ffi/tests/header_smoke.cpp `
+     rust/target/debug/sg_ffi.dll.lib -o rust/target/debug/header_smoke_cpp.exe
+   Push-Location rust/target/debug
+   .\header_smoke_c.exe; $cExit = $LASTEXITCODE
+   .\header_smoke_cpp.exe; $cppExit = $LASTEXITCODE
+   Pop-Location
+   "C=$cExit C++=$cppExit"
+   ```
+
+   Expected: `C=0 C++=0`.
+
+## Design boundaries to keep in mind
+
+- C ABI v1.4 is intentionally capability-oriented and does not mirror every
+  historical Python class. See ADR-002 and ADR-007.
+- The CLI covers deterministic validation, inspection, formatting, and one
+  minimal authoring operation. Complex scenario/road graphs stay in the
+  Rust, Python, and C/C++ APIs; see ADR-010.
+- MCP is deferred because the local file workflows work directly through the
+  CLI and Skill. A future MCP adapter should wrap the same engine or CLI.
+- Opaque handles must not be mutated concurrently without caller
+  synchronization.
+- The original Python package tree and tests remain in the repository as
+  reference material. Do not make Rust crates or the wheel import them.
+- Cross-platform build and test verification is complete for Windows x86_64,
+  WSL Linux x86_64, macOS arm64, and Linux ARM64. Signed release publishing,
+  package registries, and CI automation remain release follow-up work.
+
+## Documentation index
+
+- [Architecture](ARCHITECTURE.md)
+- [Architecture decisions](DECISIONS.md)
+- [Migration map](MAP.md)
+- [Cross-platform verification matrix](CROSS_PLATFORM.md)
+- [Glossary](GLOSSARY.md)
+- [Rust workspace quickstart](README.md)
+- [Agent Skill](../skills/scenariogeneration/SKILL.md)

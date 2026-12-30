@@ -1,28 +1,130 @@
-# Rust workspace
+# Rust workspace quickstart
 
-Build and test the pure Rust engine and C ABI:
+`rust/` contains the self-contained pure-Rust implementation:
 
-```sh
-cargo test -p sg-engine -p sg-ffi
-cargo build -p sg-python
+- `sg-engine`: OpenSCENARIO, OpenDRIVE, ScenarioGenerator, formatting, and
+  embedded XSD validation.
+- `sg-cli`: the `scenariogeneration` command for validation, inspection,
+  formatting, and minimal OpenDRIVE authoring.
+- `sg-ffi`: stable C ABI v1.4 and C++ RAII wrapper.
+- `sg-python`: PyO3 module delivered as `scenariogeneration`.
+
+All commands below run from the repository root.
+
+## Rust checks
+
+```powershell
+cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --workspace
 ```
 
-Run all non-Python checks:
+Expected: formatting and Clippy succeed, and 188 workspace tests pass.
 
-```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
+A default `cargo build --manifest-path rust/Cargo.toml` builds only
+`sg-engine`, `sg-cli`, and `sg-ffi`; it does not invoke PyO3 or require a
+Python installation. The Python extension is optional and built explicitly
+with `-p sg-python` or maturin.
+
+The Rust crate owns its XSD files under
+`rust/crates/sg-engine/schemas/`. To verify that it is self-contained, build
+the package without the Python tree:
+
+```powershell
+cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline
 ```
 
-Run the language-boundary smoke checks after building the native artifacts:
+## CLI and Agent Skill
 
-```sh
-cargo test -p sg-engine -p sg-ffi
-cargo build -p sg-python
-python bindings/sg-python/tests/smoke.py
-clang -fsyntax-only -I bindings/sg-ffi/include bindings/sg-ffi/tests/header_smoke.c
-clang++ -std=c++17 -fsyntax-only -I bindings/sg-ffi/include bindings/sg-ffi/tests/header_smoke.cpp
+Build or install the CLI:
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml -p sg-cli
+cargo install --path rust/crates/sg-cli
 ```
 
-The Python extension is a native module. It is built as a `cdylib` and links
-`sg-engine` directly; it does not load the C ABI.
+Typical file workflow:
+
+```powershell
+$scg = ".\rust\target\debug\scenariogeneration.exe"
+& $scg inspect input.xodr --json
+& $scg validate input.xodr --kind xodr --json
+& $scg format input.xodr --check
+& $scg format input.xodr --in-place
+& $scg validate input.xodr --kind xodr --json
+```
+
+Generate and validate a minimal straight road:
+
+```powershell
+& $scg xodr straight-road --name demo --id 1 --length 100 `
+  --left-lanes 1 --right-lanes 1 --lane-width 3.0 `
+  --output demo.xodr
+& $scg validate demo.xodr --kind xodr --json
+```
+
+Exit codes are `0` (success), `1` (schema-invalid or formatting differs), and
+`2` (I/O, usage, XML parse, or engine failure).
+
+For agents, use the repository Skill at
+`skills/scenariogeneration/SKILL.md`. It routes deterministic file operations
+to the CLI and complex object-graph authoring to the library APIs. MCP is
+deferred because these local workflows need no daemon or transport; see
+ADR-010.
+
+## Python native extension and wheel
+
+Build the extension for the Python compatibility suite:
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml -p sg-python
+uv run --isolated --no-project --python 3.12 --with pytest `
+  --with-requirements requirements.txt `
+  python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+```
+
+Build the wheel with maturin:
+
+```powershell
+uv run --isolated --no-project --python 3.12 --with maturin `
+  maturin build --profile dev --out rust/target/wheels
+```
+
+The resulting wheel contains only the compiled `scenariogeneration` extension
+and distribution metadata. It contains zero `.py` implementation files and
+does not include the original Python package or schema files.
+
+## C and C++ ABI
+
+Build the shared library:
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml -p sg-ffi
+```
+
+Public headers:
+
+- `rust/bindings/sg-ffi/include/sg/sg.h`
+- `rust/bindings/sg-ffi/include/sg/sg.hpp`
+
+Syntax checks:
+
+```powershell
+clang -std=c11 -Wall -Wextra -Werror -fsyntax-only `
+  -I rust/bindings/sg-ffi/include rust/bindings/sg-ffi/tests/header_smoke.c
+clang++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only `
+  -I rust/bindings/sg-ffi/include rust/bindings/sg-ffi/tests/header_smoke.cpp
+```
+
+ABI v1.4 is capability-oriented: it exposes stable handles and operations for
+OpenSCENARIO fragments, OpenDRIVE authoring, schema validation, serialization,
+warnings, and errors. It intentionally does not mirror every Python class.
+
+## Documentation
+
+- [Architecture](ARCHITECTURE.md)
+- [Decisions and ADRs](DECISIONS.md)
+- [Migration map](MAP.md)
+- [Cross-platform verification matrix](CROSS_PLATFORM.md)
+- [Final handoff and acceptance checklist](HANDOFF.md)
+- [Glossary](GLOSSARY.md)

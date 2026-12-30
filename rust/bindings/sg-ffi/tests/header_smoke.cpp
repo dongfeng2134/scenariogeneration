@@ -37,5 +37,20 @@ int main() {
     if (entity.serialize_xml().empty()) {
         return 5;
     }
+
+    auto open_drive = sg::OpenDrive::create("smoke");
+    open_drive.add_straight_road(1, 100.0, 1, 1);
+    open_drive.add_straight_road(2, 50.0, 1, 1);
+    open_drive.link_roads(1, 2);
+    open_drive.adjust_roads_and_lanes();
+    open_drive.set_road_superelevation(1, 0.0, 0.02, 0.0, 0.0, 0.0);
+    open_drive.adjust_elevations();
+    if (open_drive.road_count() != 2) {
+        return 6;
+    }
+    const std::string open_drive_xml = open_drive.serialize_xml();
+    if (!sg::validate_xodr_schema(open_drive_xml)) {
+        return 7;
+    }
     return 0;
 }

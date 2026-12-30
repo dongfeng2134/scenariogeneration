@@ -1,36 +1,19 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
-
-
-[tool.setuptools]
-packages=["scenariogeneration","scenariogeneration.xosc","scenariogeneration.xodr"]
-include-package-data = true
-
-[tool.setuptools.package-data]
-scenariogeneration = ["schemas/**/*.xsd"]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
 [project]
-name = "scenariogeneration" # REQUIRED, is the only field that cannot be marked as dynamic.
-dynamic = ["dependencies"]
-
+name = "scenariogeneration"
 version = "0.16.7"
 description = "Generation of OpenSCENARIO and OpenDRIVE xml files"
-
 readme = "README.md"
-
 requires-python = ">=3.9"
-
-# https://packaging.python.org/en/latest/specifications/core-metadata/#license-expression
 license = "MPL-2.0"
 license-files = ["LICENSE", "AUTHORS"]
-
 keywords = ["OpenDRIVE", "OpenSCENARIO", "xml"]
 authors = [{ name = "M. Andersson, I. Natale, A. Tingberg", email = "andmika@gmail.com" }]
-
 classifiers = [
     "Development Status :: 4 - Beta",
-
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
@@ -38,8 +21,13 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Operating System :: OS Independent",
 ]
-[tool.setuptools.dynamic]
-dependencies = {file=["requirements.txt"]}
+
+[tool.maturin]
+manifest-path = "rust/bindings/sg-python/Cargo.toml"
+bindings = "pyo3"
+module-name = "scenariogeneration"
+extension-layout = "top-level"
+python-source = "rust/python"
 
 [tool.black]
 line-length = 79

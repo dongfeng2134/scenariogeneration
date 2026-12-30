@@ -4,6 +4,8 @@
 
 pub mod compatibility;
 pub mod error;
+pub mod format;
+pub mod scenario_generator;
 pub mod xodr;
 pub mod xosc;
 

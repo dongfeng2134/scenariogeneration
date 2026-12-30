@@ -12,10 +12,10 @@ use crate::{element_to_xml, map_engine_error, xml_to_element};
 
 macro_rules! py_simple_enum {
     ($field:ident, $core:ty, $name:literal, [$(($attr:ident, $pyname:literal, $ctor:ident)),+ $(,)?]) => {
-        #[pyclass(name = $name, module = "sg_python.xosc")]
+        #[pyclass(name = $name, module = "scenariogeneration.xosc")]
         #[derive(Clone)]
         pub(crate) struct $field {
-            inner: $core,
+            pub(crate) inner: $core,
         }
 
         #[pymethods]
@@ -90,7 +90,7 @@ py_simple_enum!(
     ]
 );
 
-#[pyclass(name = "Orientation", module = "sg_python.xosc")]
+#[pyclass(name = "Orientation", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyOrientation {
     inner: Orientation,
@@ -167,10 +167,10 @@ pub(crate) fn orientation_from_any(value: &Bound<'_, PyAny>) -> PyResult<Orienta
     ))
 }
 
-#[pyclass(name = "TransitionDynamics", module = "sg_python.xosc")]
+#[pyclass(name = "TransitionDynamics", module = "scenariogeneration.xosc")]
 #[derive(Clone)]
 pub(crate) struct PyTransitionDynamics {
-    inner: TransitionDynamics,
+    pub(crate) inner: TransitionDynamics,
 }
 
 #[pymethods]
@@ -232,7 +232,7 @@ fn optional_numeric(
     value.map(numeric_from_any).transpose()
 }
 
-fn dynamics_shape_from_any(value: &Bound<'_, PyAny>) -> PyResult<DynamicsShapes> {
+pub(crate) fn dynamics_shape_from_any(value: &Bound<'_, PyAny>) -> PyResult<DynamicsShapes> {
     if let Ok(value) = value.extract::<PyRef<'_, PyDynamicsShapes>>() {
         return Ok(value.inner.clone());
     }
@@ -242,7 +242,7 @@ fn dynamics_shape_from_any(value: &Bound<'_, PyAny>) -> PyResult<DynamicsShapes>
     enum_fallback_type_error(value, "DynamicsShapes")
 }
 
-fn dynamics_dimension_from_any(value: &Bound<'_, PyAny>) -> PyResult<DynamicsDimension> {
+pub(crate) fn dynamics_dimension_from_any(value: &Bound<'_, PyAny>) -> PyResult<DynamicsDimension> {
     if let Ok(value) = value.extract::<PyRef<'_, PyDynamicsDimension>>() {
         return Ok(value.inner.clone());
     }
@@ -252,7 +252,7 @@ fn dynamics_dimension_from_any(value: &Bound<'_, PyAny>) -> PyResult<DynamicsDim
     enum_fallback_type_error(value, "DynamicsDimension")
 }
 
-fn following_mode_from_any(value: &Bound<'_, PyAny>) -> PyResult<FollowingMode> {
+pub(crate) fn following_mode_from_any(value: &Bound<'_, PyAny>) -> PyResult<FollowingMode> {
     if let Ok(value) = value.extract::<PyRef<'_, PyFollowingMode>>() {
         return Ok(value.inner.clone());
     }
@@ -271,3 +271,12 @@ pub(crate) fn reference_context_from_any(value: &Bound<'_, PyAny>) -> PyResult<R
     }
     enum_fallback_type_error(value, "ReferenceContext")
 }
+
+impl_sg_version_methods!(
+    PyDynamicsDimension,
+    PyDynamicsShapes,
+    PyFollowingMode,
+    PyReferenceContext,
+    PyOrientation,
+    PyTransitionDynamics,
+);

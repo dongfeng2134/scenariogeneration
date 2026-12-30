@@ -10,18 +10,20 @@ import xml.etree.ElementTree as ET
 def load_extension():
     rust_dir = pathlib.Path(__file__).resolve().parents[3]
     if sys.platform == "win32":
-        library = rust_dir / "target" / "debug" / "sg_python.dll"
+        library = rust_dir / "target" / "debug" / "scenariogeneration.dll"
     elif sys.platform == "darwin":
-        library = rust_dir / "target" / "debug" / "libsg_python.dylib"
+        library = rust_dir / "target" / "debug" / "libscenariogeneration.dylib"
     else:
-        library = rust_dir / "target" / "debug" / "libsg_python.so"
+        library = rust_dir / "target" / "debug" / "libscenariogeneration.so"
 
-    loader = importlib.machinery.ExtensionFileLoader("sg_python", str(library))
+    loader = importlib.machinery.ExtensionFileLoader(
+        "scenariogeneration", str(library)
+    )
     spec = importlib.util.spec_from_file_location(
-        "sg_python", str(library), loader=loader
+        "scenariogeneration", str(library), loader=loader
     )
     module = importlib.util.module_from_spec(spec)
-    sys.modules["sg_python"] = module
+    sys.modules["scenariogeneration"] = module
     loader.exec_module(module)
     return module
 
@@ -1033,4 +1035,257 @@ spline = xosc.ClothoidSpline(
 )
 assert xosc.ClothoidSpline.parse(spline.get_element()) == spline
 
-print("sg_python XOSC smoke tests passed")
+xosc.VersionBase().setVersion(minor=4)
+range_ = xosc.Range(0, 1)
+normal = xosc.NormalDistribution(0, 1, range_)
+assert xosc.NormalDistribution.parse(normal.get_element()) == normal
+log_normal = xosc.LogNormalDistribution(0, 1, xosc.Range(0, 1))
+assert xosc.LogNormalDistribution.parse(log_normal.get_element()) == log_normal
+uniform = xosc.UniformDistribution(xosc.Range(0, 1))
+assert xosc.UniformDistribution.parse(uniform.get_element()) == uniform
+poisson = xosc.PoissonDistribution(1, xosc.Range(0, 1))
+assert xosc.PoissonDistribution.parse(poisson.get_element()) == poisson
+histogram = xosc.Histogram().add_bin(1, xosc.Range(0, 1))
+assert xosc.Histogram.parse(histogram.get_element()) == histogram
+probability = xosc.ProbabilityDistributionSet().add_set("12", 2)
+assert (
+    xosc.ProbabilityDistributionSet.parse(probability.get_element())
+    == probability
+)
+stochastic = xosc.Stochastic(100, 1.234)
+assert stochastic.add_distribution("myparam", normal) is stochastic
+assert xosc.Stochastic.parse(stochastic.get_element()) == stochastic
+
+value_set = xosc.ParameterValueSet()
+assert value_set.add_parameter("myparam", "1") is value_set
+multi = xosc.DeterministicMultiParameterDistribution()
+assert multi.add_value_set(value_set) is multi
+distribution_set = xosc.DistributionSet()
+assert distribution_set.add_value("a") is distribution_set
+distribution_range = xosc.DistributionRange(1, xosc.Range(0, 3))
+deterministic = xosc.Deterministic()
+assert deterministic.add_multi_distribution(multi) is deterministic
+assert (
+    deterministic.add_single_distribution("p", distribution_range)
+    is deterministic
+)
+assert xosc.Deterministic.parse(deterministic.get_element()) == deterministic
+
+distribution_document = xosc.ParameterValueDistribution(
+    "description", "author", "scenario.xosc", stochastic
+)
+distribution_xml = distribution_document.get_element()
+assert distribution_xml.tag == "OpenSCENARIO"
+parsed_distribution = xosc.ParameterValueDistribution.parse(distribution_xml)
+assert parsed_distribution == distribution_document
+
+xosc.VersionBase().setVersion(minor=3)
+entity_distribution = xosc.EntityDistribution()
+entity_distribution.setVersion(1, 3)
+catalog_reference_for_distribution = xosc.CatalogReference(
+    "VehicleCatalog", "car"
+)
+entity_distribution.add_entity_distribution_entry(
+    0.5, catalog_reference_for_distribution
+)
+assert (
+    xosc.EntityDistribution.parse(entity_distribution.get_element())
+    == entity_distribution
+)
+traffic_distribution = xosc.TrafficDistribution()
+traffic_distribution.setVersion(1, 3)
+traffic_distribution.add_traffic_distribution_entry(
+    0.5, entity_distribution
+)
+assert (
+    xosc.TrafficDistribution.parse(traffic_distribution.get_element())
+    == traffic_distribution
+)
+
+xosc.enumerations.VersionBase().setVersion(minor=4)
+speed_condition = xosc.SpeedCondition(
+    15, xosc.Rule.greaterOrEqual
+)
+entity_trigger = xosc.EntityTrigger(
+    "speed_trigger",
+    1,
+    xosc.ConditionEdge.rising,
+    speed_condition,
+    "Ego",
+)
+assert xosc.EntityTrigger.parse(entity_trigger.get_element()) == entity_trigger
+value_condition = xosc.SimulationTimeCondition(
+    5, xosc.Rule.greaterThan
+)
+value_trigger = xosc.ValueTrigger(
+    "time_trigger",
+    0,
+    xosc.ConditionEdge.none,
+    value_condition,
+)
+assert xosc.ValueTrigger.parse(value_trigger.get_element()) == value_trigger
+condition_group = xosc.ConditionGroup()
+assert condition_group.add_condition(entity_trigger) is condition_group
+assert condition_group.add_condition(value_trigger) is condition_group
+trigger = xosc.Trigger("stop")
+assert trigger.add_conditiongroup(condition_group) is trigger
+assert xosc.Trigger.parse(trigger.get_element()) == trigger
+assert (
+    xosc.triggers._EntityConditionFactory.parse_entity_condition(
+        speed_condition.get_element()
+    )
+    == speed_condition
+)
+assert (
+    xosc.triggers._ValueConditionFactory.parse_value_condition(
+        value_condition.get_element()
+    )
+    == value_condition
+)
+
+angle_condition = xosc.AngleCondition(
+    0.5,
+    0.1,
+    xosc.AngleType.heading,
+    xosc.CoordinateSystem.world,
+)
+angle_condition.angle = 0.7
+angle_condition.angle_type = xosc.AngleType.pitch
+assert angle_condition.angle_type == xosc.AngleType.pitch
+assert xosc.AngleCondition.parse(angle_condition.get_element()) == angle_condition
+
+xosc.VersionBase().setVersion(minor=4)
+time_of_day = xosc.TimeOfDay(True, 2020, 10, 1, 18, 30, 30)
+assert ET.tostring(time_of_day.get_element(), encoding="unicode") == (
+    '<TimeOfDay animation="true" dateTime="2020-10-01T18:30:30" />'
+)
+assert xosc.TimeOfDay.parse(time_of_day.get_element()) == time_of_day
+
+weather = xosc.Weather(
+    xosc.FractionalCloudCover.sevenOktas,
+    100,
+    20,
+    sun=xosc.Sun(1, 2, 3),
+    fog=xosc.Fog(10),
+    precipitation=xosc.Precipitation(xosc.PrecipitationType.rain, 3),
+    wind=xosc.Wind(0.3, 10),
+    dome_image="sky.jpg",
+    dome_azimuth_offset=0.5,
+)
+weather_xml = ET.tostring(weather.get_element(), encoding="unicode")
+assert weather_xml.startswith(
+    '<Weather fractionalCloudCover="sevenOktas" temperature="20" '
+    'atmosphericPressure="100">'
+)
+assert '<DomeImage azimuthOffset="0.5">' in weather_xml
+assert xosc.Weather.parse(weather.get_element()) == weather
+
+environment = xosc.Environment(
+    "env",
+    time_of_day,
+    weather,
+    xosc.RoadCondition(
+        1,
+        xosc.Properties().add_property("surface", "dry"),
+        xosc.Wetness.highFlooded,
+    ),
+)
+assert xosc.Environment.parse(environment.get_element()) == environment
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    environment.add_parameter(
+        xosc.Parameter("legacy", xosc.ParameterType.integer, "1")
+    )
+    environment.get_element()
+assert [str(item.message) for item in caught] == [
+    "ParameterType.integer is not part of OpenSCENARIO V1.4, "
+    "was deprecated in V1.1 and replaced with: int"
+]
+
+color = xosc.Color(
+    xosc.ColorType.red,
+    xosc.ColorRGB(0.1, 0.2, 0.3),
+)
+assert xosc.Color.parse(color.get_element()) == color
+light_state = xosc.utils._LightState(
+    "flashing",
+    color,
+    intensity=2,
+)
+light_xml = ET.tostring(light_state.get_element(), encoding="unicode")
+assert light_xml.startswith(
+    '<LightState flashingOnDuration="0.5" '
+    'flashingOffDuration="0.5" luminousIntensity="2.0" mode="flashing">'
+)
+assert xosc.utils._LightState.parse(light_state.get_element()) == light_state
+
+absolute_speed = xosc.AbsoluteSpeed(
+    5, xosc.TargetTimeSteadyState(2)
+)
+assert xosc.AbsoluteSpeed.parse(absolute_speed.get_element()) == absolute_speed
+relative_speed = xosc.RelativeSpeedToMaster(
+    3, "factor", xosc.TargetDistanceSteadyState(4)
+)
+assert (
+    xosc.RelativeSpeedToMaster.parse(relative_speed.get_element())
+    == relative_speed
+)
+
+animation = xosc.PedestrianAnimation("walking", "calm").add_gesture(
+    xosc.PedestrianGestureType.wavingRightArm
+)
+assert xosc.PedestrianAnimation.parse(animation.get_element()) == animation
+component = xosc.utils._ComponentAnimation(
+    xosc.UserDefinedComponent("door")
+)
+assert xosc.utils._ComponentAnimation.parse(component.get_element()) == component
+monitors = xosc.MonitorDeclarations()
+monitors.add_monitor(xosc.Monitor("smoke", True))
+assert xosc.MonitorDeclarations.parse(monitors.get_element()) == monitors
+
+xosc.VersionBase().setVersion(minor=4)
+transition = xosc.TransitionDynamics(
+    xosc.DynamicsShapes.step,
+    xosc.DynamicsDimension.rate,
+    1.0,
+)
+speed_action = xosc.AbsoluteSpeedAction(50.0, transition)
+assert speed_action.get_attributes() == {"value": "50.0"}
+assert (
+    xosc.actions._PrivateActionFactory.parse_privateaction(
+        speed_action.get_element()
+    )
+    == speed_action
+)
+assert xosc.AbsoluteSpeedAction.parse(speed_action.get_element()) == speed_action
+
+set_monitor = xosc.SetMonitorAction("smoke_monitor", True)
+assert set_monitor.get_attributes() == {
+    "monitorRef": "smoke_monitor",
+    "value": "true",
+}
+assert (
+    xosc.actions._GlobalActionFactory.parse_globalaction(
+        set_monitor.get_element()
+    )
+    == set_monitor
+)
+
+wrapped_action = xosc.actions._Action("speed", speed_action)
+assert wrapped_action.get_attributes() == {"name": "speed"}
+assert xosc.actions._Action.parse(wrapped_action.get_element()) == wrapped_action
+
+xosc.VersionBase().setVersion(minor=2)
+controller_one = xosc.Controller("controller_one", xosc.Properties())
+controller_two = xosc.Controller("controller_two", xosc.Properties())
+assign_controller = xosc.AssignControllerAction(
+    xosc.ObjectController(name="object_controller", controller=controller_one)
+)
+controller_action = xosc.ControllerAction(assign_controller)
+controller_action.assignControllerAction.controller = controller_two
+assert (
+    xosc.ControllerAction.parse(controller_action.get_element())
+    == controller_action
+)
+
+print("scenariogeneration XOSC smoke tests passed")
