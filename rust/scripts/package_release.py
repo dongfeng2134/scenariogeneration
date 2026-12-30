@@ -50,8 +50,12 @@ def _section_value(path: Path, section: str, key: str) -> str:
 
 
 def project_version() -> str:
-    pyproject = _section_value(REPO_ROOT / "pyproject.toml", "project", "version")
-    cargo = _section_value(RUST_ROOT / "Cargo.toml", "workspace.package", "version")
+    pyproject = _section_value(
+        REPO_ROOT / "pyproject.toml", "project", "version"
+    )
+    cargo = _section_value(
+        RUST_ROOT / "Cargo.toml", "workspace.package", "version"
+    )
     if pyproject != cargo:
         raise ValueError(
             f"version mismatch: pyproject.toml={pyproject!r}, "
@@ -73,9 +77,13 @@ def _entry_bytes(entry: ArchiveEntry) -> bytes:
 def _write_zip(path: Path, entries: Sequence[ArchiveEntry]) -> None:
     temporary = path.with_name(f".{path.name}.tmp")
     try:
-        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(
+            temporary, "w", compression=zipfile.ZIP_DEFLATED
+        ) as archive:
             for entry in entries:
-                info = zipfile.ZipInfo(entry.name, date_time=(1980, 1, 1, 0, 0, 0))
+                info = zipfile.ZipInfo(
+                    entry.name, date_time=(1980, 1, 1, 0, 0, 0)
+                )
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.create_system = 3
                 info.external_attr = (entry.mode & 0xFFFF) << 16
@@ -95,7 +103,9 @@ def _write_tar_gz(path: Path, entries: Sequence[ArchiveEntry]) -> None:
     temporary = path.with_name(f".{path.name}.tmp")
     try:
         with temporary.open("wb") as raw:
-            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+            with gzip.GzipFile(
+                filename="", mode="wb", fileobj=raw, mtime=0
+            ) as compressed:
                 with tarfile.open(fileobj=compressed, mode="w") as archive:
                     for entry in entries:
                         data = _entry_bytes(entry)
@@ -123,7 +133,11 @@ def _write_archive(path: Path, entries: Sequence[ArchiveEntry]) -> None:
 
 def _platform_files(platform: str) -> Tuple[str, str, List[str]]:
     if platform == "win-x86_64":
-        return "scenariogeneration.exe", ".zip", ["sg_ffi.dll", "sg_ffi.dll.lib"]
+        return (
+            "scenariogeneration.exe",
+            ".zip",
+            ["sg_ffi.dll", "sg_ffi.dll.lib"],
+        )
     if platform in ("linux-x86_64", "linux-aarch64"):
         return "scenariogeneration", ".tar.gz", ["libsg_ffi.so"]
     if platform == "macos-arm64":
@@ -145,7 +159,9 @@ def package_platform(
     cli_stem = f"scenariogeneration-cli-{version}-{platform}"
     cli_archive = output_dir / f"{cli_stem}{suffix}"
     cli_entries = [
-        ArchiveEntry(f"{cli_stem}/bin/{cli_name}", source=cli_source, mode=0o755),
+        ArchiveEntry(
+            f"{cli_stem}/bin/{cli_name}", source=cli_source, mode=0o755
+        ),
         ArchiveEntry(f"{cli_stem}/README.md", source=RELEASE_README),
         ArchiveEntry(f"{cli_stem}/LICENSE", source=LICENSE),
         ArchiveEntry(f"{cli_stem}/VERSION", content=version_file),
@@ -157,11 +173,21 @@ def package_platform(
     ffi_entries = [
         ArchiveEntry(
             f"{ffi_stem}/include/sg/sg.h",
-            source=RUST_ROOT / "bindings" / "sg-ffi" / "include" / "sg" / "sg.h",
+            source=RUST_ROOT
+            / "bindings"
+            / "sg-ffi"
+            / "include"
+            / "sg"
+            / "sg.h",
         ),
         ArchiveEntry(
             f"{ffi_stem}/include/sg/sg.hpp",
-            source=RUST_ROOT / "bindings" / "sg-ffi" / "include" / "sg" / "sg.hpp",
+            source=RUST_ROOT
+            / "bindings"
+            / "sg-ffi"
+            / "include"
+            / "sg"
+            / "sg.hpp",
         ),
     ]
     ffi_entries.extend(
@@ -187,7 +213,9 @@ def package_skill(output_dir: Path, version: str) -> List[Path]:
     for path in sorted(SKILL_ROOT.rglob("*")):
         if path.is_file():
             relative = path.relative_to(SKILL_ROOT).as_posix()
-            entries.append(ArchiveEntry(f"scenariogeneration/{relative}", source=path))
+            entries.append(
+                ArchiveEntry(f"scenariogeneration/{relative}", source=path)
+            )
     if not entries:
         raise ValueError(f"skill source is empty: {SKILL_ROOT}")
     zip_path = output_dir / f"scenariogeneration-skill-{version}.zip"
@@ -231,17 +259,25 @@ def _parser() -> argparse.ArgumentParser:
         description="Package scenariogeneration release artifacts."
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("version", help="print and verify the shared project version")
+    commands.add_parser(
+        "version", help="print and verify the shared project version"
+    )
 
-    package = commands.add_parser("package", help="create CLI and FFI archives")
+    package = commands.add_parser(
+        "package", help="create CLI and FFI archives"
+    )
     package.add_argument("--platform", choices=PLATFORMS, required=True)
     package.add_argument("--build-dir", default="rust/target/dist")
     package.add_argument("--output", default="dist")
 
-    skill = commands.add_parser("skill", help="create standalone skill archives")
+    skill = commands.add_parser(
+        "skill", help="create standalone skill archives"
+    )
     skill.add_argument("--output", default="dist")
 
-    crate = commands.add_parser("crate", help="copy the packaged sg-engine crate")
+    crate = commands.add_parser(
+        "crate", help="copy the packaged sg-engine crate"
+    )
     crate.add_argument("--source", default=None)
     crate.add_argument("--output", default="dist")
 
@@ -271,7 +307,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             source = (
                 Path(args.source).resolve()
                 if args.source
-                else (RUST_ROOT / "target" / "package" / f"sg-engine-{version}.crate").resolve()
+                else (
+                    RUST_ROOT
+                    / "target"
+                    / "package"
+                    / f"sg-engine-{version}.crate"
+                ).resolve()
             )
             artifacts = [copy_crate(source, output_dir, version)]
         else:

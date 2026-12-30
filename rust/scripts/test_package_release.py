@@ -36,7 +36,9 @@ class PackageReleaseTests(unittest.TestCase):
                 stem = f"scenariogeneration-cli-{version}-win-x86_64"
                 self.assertIn(f"{stem}/bin/scenariogeneration.exe", names)
                 self.assertIn(f"{stem}/README.md", names)
-                self.assertEqual(archive.read(f"{stem}/VERSION"), f"{version}\n".encode())
+                self.assertEqual(
+                    archive.read(f"{stem}/VERSION"), f"{version}\n".encode()
+                )
             with zipfile.ZipFile(ffi_archive) as archive:
                 names = set(archive.namelist())
                 stem = f"scenariogeneration-ffi-{version}-win-x86_64"
@@ -80,7 +82,9 @@ class PackageReleaseTests(unittest.TestCase):
             with tarfile.open(tar_path, "r:gz") as archive:
                 names = set(archive.getnames())
                 self.assertIn("scenariogeneration/SKILL.md", names)
-                self.assertIn("scenariogeneration/references/library.md", names)
+                self.assertIn(
+                    "scenariogeneration/references/library.md", names
+                )
 
             checksum_path = package_release.write_checksums(output)
             lines = checksum_path.read_text(encoding="utf-8").splitlines()

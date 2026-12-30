@@ -57,9 +57,7 @@ assert basic.get_attributes() == {
     "date": "2026-12-29T12:34:56.789000",
 }
 
-license_ = xosc.License(
-    "MPL-2.0", "https://example.com/license", "MPL-2.0"
-)
+license_ = xosc.License("MPL-2.0", "https://example.com/license", "MPL-2.0")
 assert license_.spdxId == "MPL-2.0"
 with_license = xosc.FileHeader(
     "Ada", "License", revMinor=1, license=license_, creation_date=date
@@ -115,9 +113,7 @@ assert ET.tostring(parsed.get_element(), encoding="unicode") == (
     ET.tostring(with_license_element, encoding="unicode")
 )
 
-legacy = xosc.FileHeader.parse(
-    with_license_element, compatibility="legacy"
-)
+legacy = xosc.FileHeader.parse(with_license_element, compatibility="legacy")
 legacy_element = legacy.get_element()
 assert legacy_element.attrib["author"] == "Ada"
 assert legacy_element.attrib["revMinor"] == "4"
@@ -126,9 +122,7 @@ assert legacy_element.find("License") is None
 xosc.VersionBase().setVersion(minor=4)
 assert xosc.VersionBase().isVersion(minor=4)
 
-bool_parameter = xosc.Parameter(
-    "p_bool", xosc.ParameterType.boolean, True
-)
+bool_parameter = xosc.Parameter("p_bool", xosc.ParameterType.boolean, True)
 assert ET.tostring(bool_parameter.get_element(), encoding="unicode") == (
     '<ParameterDeclaration name="p_bool" '
     'parameterType="boolean" value="true" />'
@@ -141,9 +135,7 @@ assert ET.tostring(int_parameter.get_element(), encoding="unicode") == (
 )
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
-    legacy_integer = xosc.Parameter(
-        "p_legacy", xosc.ParameterType.integer, 7
-    )
+    legacy_integer = xosc.Parameter("p_legacy", xosc.ParameterType.integer, 7)
     legacy_element = legacy_integer.get_element()
 assert ET.tostring(legacy_element, encoding="unicode") == (
     '<ParameterDeclaration name="p_legacy" '
@@ -169,9 +161,7 @@ xosc.VersionBase().setVersion(minor=4)
 constraint = xosc.ValueConstraint(xosc.Rule.equalTo, "x")
 group = xosc.ValueConstraintGroup()
 assert group.add_value_constraint(constraint) is group
-constrained = xosc.Parameter(
-    "p_con", xosc.ParameterType.string, "x"
-)
+constrained = xosc.Parameter("p_con", xosc.ParameterType.string, "x")
 assert constrained.add_value_constraint_group(group) is constrained
 assert ET.tostring(constrained.get_element(), encoding="unicode") == (
     '<ParameterDeclaration name="p_con" parameterType="string" value="x">'
@@ -228,9 +218,7 @@ else:
     raise AssertionError("missing ParameterDeclaration name was accepted")
 
 xosc.VersionBase().setVersion(minor=2)
-bool_variable = xosc.Variable(
-    "v_bool", xosc.ParameterType.boolean, True
-)
+bool_variable = xosc.Variable("v_bool", xosc.ParameterType.boolean, True)
 assert ET.tostring(bool_variable.get_element(), encoding="unicode") == (
     '<VariableDeclaration name="v_bool" '
     'variableType="boolean" value="True" />'
@@ -238,9 +226,7 @@ assert ET.tostring(bool_variable.get_element(), encoding="unicode") == (
 
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
-    legacy_variable = xosc.Variable(
-        "v_legacy", xosc.ParameterType.integer, 7
-    )
+    legacy_variable = xosc.Variable("v_legacy", xosc.ParameterType.integer, 7)
     legacy_variable_element = legacy_variable.get_element()
 assert ET.tostring(legacy_variable_element, encoding="unicode") == (
     '<VariableDeclaration name="v_legacy" '
@@ -253,9 +239,7 @@ assert [str(item.message) for item in caught] == [
 
 xosc.VersionBase().setVersion(minor=1)
 for action in (
-    lambda: xosc.Variable(
-        "v", xosc.ParameterType.string, "x"
-    ).get_element(),
+    lambda: xosc.Variable("v", xosc.ParameterType.string, "x").get_element(),
     lambda: xosc.VariableDeclarations().get_element(),
 ):
     try:
@@ -267,13 +251,19 @@ for action in (
 
 xosc.VersionBase().setVersion(minor=2)
 variable_declarations = xosc.VariableDeclarations()
-assert ET.tostring(
-    variable_declarations.get_element(), encoding="unicode"
-) == "<VariableDeclarations />"
-assert variable_declarations.add_variable(bool_variable) is variable_declarations
-assert variable_declarations.add_variable(
-    xosc.Variable("v_double", xosc.ParameterType.double, 0.01)
-) is variable_declarations
+assert (
+    ET.tostring(variable_declarations.get_element(), encoding="unicode")
+    == "<VariableDeclarations />"
+)
+assert (
+    variable_declarations.add_variable(bool_variable) is variable_declarations
+)
+assert (
+    variable_declarations.add_variable(
+        xosc.Variable("v_double", xosc.ParameterType.double, 0.01)
+    )
+    is variable_declarations
+)
 variable_declarations_element = variable_declarations.get_element()
 assert ET.tostring(variable_declarations_element, encoding="unicode") == (
     "<VariableDeclarations>"
@@ -337,8 +327,10 @@ assert ET.tostring(axle.get_element("FrontAxle"), encoding="unicode") == (
 assert xosc.Axle.parse(axle.get_element()) == axle
 assert ET.tostring(
     xosc.Axle(None, 1, 1, 1, 1).get_element(), encoding="unicode"
-).endswith('maxSteering="None" wheelDiameter="1.0" '
-           'trackWidth="1.0" positionX="1.0" positionZ="1.0" />')
+).endswith(
+    'maxSteering="None" wheelDiameter="1.0" '
+    'trackWidth="1.0" positionX="1.0" positionZ="1.0" />'
+)
 try:
     xosc.Axle("bad", 1, 1, 1, 1)
 except ValueError as error:
@@ -350,7 +342,7 @@ except ValueError as error:
 else:
     raise AssertionError("bad Axle float was accepted")
 
-front_axle = xosc.Axle(0.5, 0.65, 1.6,2.8, 0.35)
+front_axle = xosc.Axle(0.5, 0.65, 1.6, 2.8, 0.35)
 rear_axle = xosc.Axle(0.0, 0.65, 1.6, 0.0, 0.35)
 additional_axle = xosc.Axle(0.0, 0.7, 1.7, 1.2, 0.35)
 axles = xosc.Axles(front_axle, rear_axle)
@@ -433,16 +425,16 @@ else:
 
 xosc.VersionBase().setVersion(minor=0)
 try:
-    xosc.Entity(
-        "ego", object_type=xosc.ObjectType.external
-    ).get_element()
+    xosc.Entity("ego", object_type=xosc.ObjectType.external).get_element()
 except xosc.OpenSCENARIOVersionError as error:
     assert str(error) == (
         "ObjectType.external is not part of OpenSCENARIO V1.0, "
         "was introduced in V1.1"
     )
 else:
-    raise AssertionError("ObjectType.external was accepted in OpenSCENARIO 1.0")
+    raise AssertionError(
+        "ObjectType.external was accepted in OpenSCENARIO 1.0"
+    )
 
 xosc.VersionBase().setVersion(minor=4)
 try:
@@ -499,9 +491,12 @@ assert ET.tostring(pedestrian.get_element(), encoding="unicode") == (
     '<Dimensions width="1.0" length="2.0" height="1.0" />'
     "</BoundingBox></Pedestrian>"
 )
-assert pedestrian.add_parameter(
-    xosc.Parameter("p", xosc.ParameterType.double, "1.0")
-) is pedestrian
+assert (
+    pedestrian.add_parameter(
+        xosc.Parameter("p", xosc.ParameterType.double, "1.0")
+    )
+    is pedestrian
+)
 assert pedestrian.add_property("color", "red") is pedestrian
 assert pedestrian.add_property_file("props.xml") is pedestrian
 assert pedestrian.parameters.parameters[0].name == "p"
@@ -546,9 +541,12 @@ assert ET.tostring(misc_object.get_element(), encoding="unicode") == (
     '<Dimensions width="1.0" length="2.0" height="1.0" />'
     "</BoundingBox></MiscObject>"
 )
-assert misc_object.add_parameter(
-    xosc.Parameter("p", xosc.ParameterType.double, "1.0")
-) is misc_object
+assert (
+    misc_object.add_parameter(
+        xosc.Parameter("p", xosc.ParameterType.double, "1.0")
+    )
+    is misc_object
+)
 assert misc_object.add_property("color", "red") is None
 assert misc_object.add_property_file("props.xml") is None
 assert len(misc_object.parameters.parameters) == 1
@@ -599,14 +597,15 @@ except xosc.OpenSCENARIOVersionError as error:
 else:
     raise AssertionError("trailer hitch passed in OpenSCENARIO 1.2")
 xosc.VersionBase().setVersion(minor=3)
-assert ET.tostring(
-    xosc.HitchCoupler(1, 2).get_element("Hitch"), encoding="unicode"
-) == '<TrailerHitch dx="1.0" dz="2.0" />'
+assert (
+    ET.tostring(
+        xosc.HitchCoupler(1, 2).get_element("Hitch"), encoding="unicode"
+    )
+    == '<TrailerHitch dx="1.0" dz="2.0" />'
+)
 
 xosc.VersionBase().setVersion(minor=4)
-catalog_reference = xosc.CatalogReference(
-    "VehicleCatalog", "car"
-)
+catalog_reference = xosc.CatalogReference("VehicleCatalog", "car")
 assert catalog_reference.add_parameter_assignment("p", 1) is catalog_reference
 assert ET.tostring(catalog_reference.get_element(), encoding="unicode") == (
     '<CatalogReference catalogName="VehicleCatalog" entryName="car">'
@@ -618,9 +617,7 @@ assert ET.tostring(catalog_reference.get_element(), encoding="unicode") == (
 controller = xosc.Controller(
     "ctrl",
     properties=xosc.Properties().add_property("k", "v"),
-).add_parameter(
-    xosc.Parameter("p", xosc.ParameterType.string, "x")
-)
+).add_parameter(xosc.Parameter("p", xosc.ParameterType.string, "x"))
 assert ET.tostring(controller.get_element(), encoding="unicode") == (
     '<Controller name="ctrl"><ParameterDeclarations>'
     '<ParameterDeclaration name="p" parameterType="string" value="x" />'
@@ -643,9 +640,7 @@ xosc.VersionBase().setVersion(minor=0)
 try:
     xosc.ExternalObjectReference("ext").get_element()
 except xosc.OpenSCENARIOVersionError as error:
-    assert str(error) == (
-        "ExternalObjectReference was introduced in OSC 1.1"
-    )
+    assert str(error) == ("ExternalObjectReference was introduced in OSC 1.1")
 else:
     raise AssertionError("external object passed in OpenSCENARIO 1.0")
 
@@ -714,9 +709,7 @@ xosc.VersionBase().setVersion(minor=1)
 try:
     extended_vehicle.get_element()
 except xosc.OpenSCENARIOVersionError as error:
-    assert str(error) == (
-        "the role of a vehcile was introduced in OSC 1.1"
-    )
+    assert str(error) == ("the role of a vehcile was introduced in OSC 1.1")
 else:
     raise AssertionError("vehicle role passed in OpenSCENARIO 1.1")
 
@@ -773,20 +766,24 @@ xosc.VersionBase().setVersion(minor=1)
 try:
     scenario_object.get_element()
 except xosc.OpenSCENARIOVersionError as error:
-    assert str(error) == (
-        "multiple controllers were added in OSC V1.2"
-    )
+    assert str(error) == ("multiple controllers were added in OSC V1.2")
 else:
     raise AssertionError("multiple controllers passed in OpenSCENARIO 1.1")
 
 xosc.VersionBase().setVersion(minor=4)
 entities = xosc.Entities()
-assert entities.add_scenario_object(
-    "ego", simple_vehicle, xosc.Controller("ctrl")
-) is entities
-assert entities.add_entity_bytype(
-    "typed", [xosc.ObjectType.vehicle, xosc.ObjectType.pedestrian]
-) is entities
+assert (
+    entities.add_scenario_object(
+        "ego", simple_vehicle, xosc.Controller("ctrl")
+    )
+    is entities
+)
+assert (
+    entities.add_entity_bytype(
+        "typed", [xosc.ObjectType.vehicle, xosc.ObjectType.pedestrian]
+    )
+    is entities
+)
 assert entities.add_entity_byref("referenced", "ego") is entities
 entities_element = entities.get_element()
 entities_xml = ET.tostring(entities_element, encoding="unicode")
@@ -828,21 +825,20 @@ assert transition.get_attributes() == {
 }
 
 empty_time_reference = xosc.TimeReference()
-assert ET.tostring(
-    empty_time_reference.get_element(), encoding="unicode"
-) == "<TimeReference><None /></TimeReference>"
-time_reference = xosc.TimeReference(
-    xosc.ReferenceContext.absolute, 1, 2
+assert (
+    ET.tostring(empty_time_reference.get_element(), encoding="unicode")
+    == "<TimeReference><None /></TimeReference>"
 )
+time_reference = xosc.TimeReference(xosc.ReferenceContext.absolute, 1, 2)
 assert ET.tostring(time_reference.get_element(), encoding="unicode") == (
     '<TimeReference><Timing domainAbsoluteRelative="absolute" '
     'scale="1.0" offset="2.0" /></TimeReference>'
 )
 
 xosc.VersionBase().setVersion(minor=2)
-phase = xosc.Phase(
-    "phase", 5, traffic_group_state="green"
-).add_signal_state("signal", "red")
+phase = xosc.Phase("phase", 5, traffic_group_state="green").add_signal_state(
+    "signal", "red"
+)
 assert ET.tostring(phase.get_element(), encoding="unicode") == (
     '<Phase name="phase" duration="5.0">'
     '<TrafficSignalState trafficSignalId="signal" state="red" />'
@@ -869,18 +865,14 @@ assert ET.tostring(controller.get_element(), encoding="unicode") == (
 traffic_definition = xosc.TrafficDefinition("traffic")
 traffic_definition.add_controller(xosc.Controller("ctrl"), 0.5)
 traffic_definition.add_vehicle(xosc.VehicleCategory.car, 0.9)
-assert (
-    traffic_definition.add_vehicle_role(xosc.Role.police, 1) is None
-)
-traffic_xml = ET.tostring(
-    traffic_definition.get_element(), encoding="unicode"
-)
+assert traffic_definition.add_vehicle_role(xosc.Role.police, 1) is None
+traffic_xml = ET.tostring(traffic_definition.get_element(), encoding="unicode")
 assert traffic_xml.startswith(
     '<TrafficDefinition name="traffic">'
-    '<VehicleCategoryDistribution>'
+    "<VehicleCategoryDistribution>"
     '<VehicleCategoryDistributionEntry category="car" weight="0.9" />'
 )
-assert '<VehicleRoleDistribution>' in traffic_xml
+assert "<VehicleRoleDistribution>" in traffic_xml
 
 xosc.VersionBase().setVersion(minor=4)
 world = xosc.WorldPosition()
@@ -892,7 +884,10 @@ assert xosc.WorldPosition.parse(world.get_element()) == world
 world_a = xosc.WorldPosition(0, 0)
 world_b = xosc.WorldPosition(10, 0)
 relative_lane = xosc.RelativeLanePosition(ds=1, lane_id=1, entity="Ego")
-assert xosc.RelativeLanePosition.parse(relative_lane.get_element()) == relative_lane
+assert (
+    xosc.RelativeLanePosition.parse(relative_lane.get_element())
+    == relative_lane
+)
 try:
     xosc.RelativeLanePosition(1, "Ego", 0)
 except xosc.NotEnoughInputArguments as error:
@@ -969,12 +964,8 @@ assert xosc.Nurbs.parse(nurbs.get_element()) == nurbs
 
 route = xosc.Route("route")
 route.add_waypoint(xosc.WorldPosition(), xosc.RouteStrategy.shortest)
-route.add_waypoint(
-    xosc.WorldPosition(10), xosc.RouteStrategy.shortest
-)
-route.add_parameter(
-    xosc.Parameter("legacy", xosc.ParameterType.integer, "1")
-)
+route.add_waypoint(xosc.WorldPosition(10), xosc.RouteStrategy.shortest)
+route.add_parameter(xosc.Parameter("legacy", xosc.ParameterType.integer, "1"))
 xosc.VersionBase().setVersion(minor=2)
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
@@ -1012,7 +1003,11 @@ polygon = xosc.Polygon(
 assert xosc.Polygon.parse(polygon.get_element()) == polygon
 try:
     xosc.Polygon(
-        [xosc.WorldPosition(), xosc.WorldPosition(), xosc.RoadPosition(1, 2, 3)]
+        [
+            xosc.WorldPosition(),
+            xosc.WorldPosition(),
+            xosc.RoadPosition(1, 2, 3),
+        ]
     )
 except TypeError as error:
     assert str(error) == "All positions in Polygon must be of the same type"
@@ -1096,18 +1091,14 @@ assert (
 )
 traffic_distribution = xosc.TrafficDistribution()
 traffic_distribution.setVersion(1, 3)
-traffic_distribution.add_traffic_distribution_entry(
-    0.5, entity_distribution
-)
+traffic_distribution.add_traffic_distribution_entry(0.5, entity_distribution)
 assert (
     xosc.TrafficDistribution.parse(traffic_distribution.get_element())
     == traffic_distribution
 )
 
 xosc.enumerations.VersionBase().setVersion(minor=4)
-speed_condition = xosc.SpeedCondition(
-    15, xosc.Rule.greaterOrEqual
-)
+speed_condition = xosc.SpeedCondition(15, xosc.Rule.greaterOrEqual)
 entity_trigger = xosc.EntityTrigger(
     "speed_trigger",
     1,
@@ -1116,9 +1107,7 @@ entity_trigger = xosc.EntityTrigger(
     "Ego",
 )
 assert xosc.EntityTrigger.parse(entity_trigger.get_element()) == entity_trigger
-value_condition = xosc.SimulationTimeCondition(
-    5, xosc.Rule.greaterThan
-)
+value_condition = xosc.SimulationTimeCondition(5, xosc.Rule.greaterThan)
 value_trigger = xosc.ValueTrigger(
     "time_trigger",
     0,
@@ -1154,7 +1143,9 @@ angle_condition = xosc.AngleCondition(
 angle_condition.angle = 0.7
 angle_condition.angle_type = xosc.AngleType.pitch
 assert angle_condition.angle_type == xosc.AngleType.pitch
-assert xosc.AngleCondition.parse(angle_condition.get_element()) == angle_condition
+assert (
+    xosc.AngleCondition.parse(angle_condition.get_element()) == angle_condition
+)
 
 xosc.VersionBase().setVersion(minor=4)
 time_of_day = xosc.TimeOfDay(True, 2020, 10, 1, 18, 30, 30)
@@ -1221,9 +1212,7 @@ assert light_xml.startswith(
 )
 assert xosc.utils._LightState.parse(light_state.get_element()) == light_state
 
-absolute_speed = xosc.AbsoluteSpeed(
-    5, xosc.TargetTimeSteadyState(2)
-)
+absolute_speed = xosc.AbsoluteSpeed(5, xosc.TargetTimeSteadyState(2))
 assert xosc.AbsoluteSpeed.parse(absolute_speed.get_element()) == absolute_speed
 relative_speed = xosc.RelativeSpeedToMaster(
     3, "factor", xosc.TargetDistanceSteadyState(4)
@@ -1237,10 +1226,10 @@ animation = xosc.PedestrianAnimation("walking", "calm").add_gesture(
     xosc.PedestrianGestureType.wavingRightArm
 )
 assert xosc.PedestrianAnimation.parse(animation.get_element()) == animation
-component = xosc.utils._ComponentAnimation(
-    xosc.UserDefinedComponent("door")
+component = xosc.utils._ComponentAnimation(xosc.UserDefinedComponent("door"))
+assert (
+    xosc.utils._ComponentAnimation.parse(component.get_element()) == component
 )
-assert xosc.utils._ComponentAnimation.parse(component.get_element()) == component
 monitors = xosc.MonitorDeclarations()
 monitors.add_monitor(xosc.Monitor("smoke", True))
 assert xosc.MonitorDeclarations.parse(monitors.get_element()) == monitors
@@ -1259,7 +1248,9 @@ assert (
     )
     == speed_action
 )
-assert xosc.AbsoluteSpeedAction.parse(speed_action.get_element()) == speed_action
+assert (
+    xosc.AbsoluteSpeedAction.parse(speed_action.get_element()) == speed_action
+)
 
 set_monitor = xosc.SetMonitorAction("smoke_monitor", True)
 assert set_monitor.get_attributes() == {
@@ -1275,7 +1266,9 @@ assert (
 
 wrapped_action = xosc.actions._Action("speed", speed_action)
 assert wrapped_action.get_attributes() == {"name": "speed"}
-assert xosc.actions._Action.parse(wrapped_action.get_element()) == wrapped_action
+assert (
+    xosc.actions._Action.parse(wrapped_action.get_element()) == wrapped_action
+)
 
 xosc.VersionBase().setVersion(minor=2)
 controller_one = xosc.Controller("controller_one", xosc.Properties())

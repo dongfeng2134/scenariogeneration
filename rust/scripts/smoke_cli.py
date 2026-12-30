@@ -13,7 +13,9 @@ from typing import Optional, Sequence
 import package_release
 
 
-def _run(cli: Path, args: Sequence[str], expected: int = 0) -> subprocess.CompletedProcess:
+def _run(
+    cli: Path, args: Sequence[str], expected: int = 0
+) -> subprocess.CompletedProcess:
     result = subprocess.run(
         [str(cli), *args],
         stdout=subprocess.PIPE,
@@ -31,7 +33,9 @@ def _run(cli: Path, args: Sequence[str], expected: int = 0) -> subprocess.Comple
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", choices=package_release.PLATFORMS, required=True)
+    parser.add_argument(
+        "--platform", choices=package_release.PLATFORMS, required=True
+    )
     parser.add_argument("--build-dir", default="rust/target/dist")
     args = parser.parse_args(argv)
     cli_name, _, _ = package_release._platform_files(args.platform)
@@ -86,14 +90,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             item["valid"] and item["exit_code"] == 0 for item in batch
         ):
             raise SystemExit(f"unexpected validate-many result: {batch!r}")
-        inspected = json.loads(_run(cli, ["inspect", str(road1), "--json"]).stdout)
+        inspected = json.loads(
+            _run(cli, ["inspect", str(road1), "--json"]).stdout
+        )
         if inspected["kind"] != "xodr":
             raise SystemExit(f"unexpected inspect result: {inspected!r}")
         _run(cli, ["format", str(road1), "--check"])
 
         skill_dir = root / "skill"
         _run(cli, ["skill", "install", "--dest", str(skill_dir)])
-        for relative in ("SKILL.md", "references/cli.md", "references/library.md"):
+        for relative in (
+            "SKILL.md",
+            "references/cli.md",
+            "references/library.md",
+        ):
             if not (skill_dir / relative).is_file():
                 raise SystemExit(f"installed skill is missing {relative}")
         _run(cli, ["skill", "install", "--dest", str(skill_dir)], expected=2)
