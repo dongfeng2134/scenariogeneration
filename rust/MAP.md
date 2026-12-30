@@ -38,6 +38,8 @@ entry points.
 | Pure-native maturin wheel | done | `pyproject.toml`, `rust/bindings/sg-python/Cargo.toml` |
 | CLI validation, inspection, formatting, authoring, and JSON output | done | `rust/crates/sg-cli/` |
 | Agent Skill with progressive CLI/library references and eval prompts | done | `skills/scenariogeneration/` |
+| OpenDRIVE adjustment, XOSC XML, validation, and Python snapshot fast paths | done | `rust/crates/sg-engine/src/`, `rust/bindings/sg-python/src/` |
+| Lightweight Rust performance regression benchmark | done | `rust/crates/sg-engine/benches/performance.rs` |
 | Four-platform verification record | done | `rust/CROSS_PLATFORM.md` |
 | Documentation and handoff | done | `rust/*.md`, root `README.md` |
 
@@ -45,14 +47,15 @@ entry points.
 
 - `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`: passed.
 - `cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`: passed.
-- `cargo test --manifest-path rust/Cargo.toml --workspace`: 188 tests passed
+- `cargo test --manifest-path rust/Cargo.toml --workspace`: 189 tests passed
   on Windows x86_64, WSL Ubuntu 22.04 x86_64, macOS arm64, and Kiri Ubuntu
   22.04 ARM64.
 - `cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline`:
   packaged and verified without the Python source tree.
 - Upstream Python compatibility suite: 1918 passed, 68 expected upstream
-  warnings on Windows, WSL, and macOS; 1918 passed under xdist on Kiri ARM64
-  (112 warnings because each worker reports the expected warnings).
+  warnings on all four targets. Kiri ARM64 used one worker after the final
+  native-extension run because the upstream suite mutates the process-global
+  `VersionBase`.
 - Native Python smoke: passed.
 - C/C++ header syntax checks and runtime smoke executables: exit 0 on all four
   targets.
@@ -63,6 +66,11 @@ entry points.
   extension (`win_amd64`, `manylinux_2_35_x86_64`,
   `macosx_11_0_arm64`, and `manylinux_2_35_aarch64`).
 - Isolated wheel import outside the repository: passed on all four targets.
+- `cargo bench -p sg-engine --bench performance`: reports the optimized
+  OpenDRIVE construction/adjustment/serialization and XOSC hot paths.
+- Dependency graph uses one `quick-xml` and one `roxmltree` version; the
+  `write_xml(prettyprint=True)` contract is covered by formatting/CDATA tests
+  and Python smoke.
 
 ## Intentional boundaries
 

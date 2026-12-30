@@ -8,6 +8,7 @@ use super::license::required_attribute;
 use super::numeric::NumericValue;
 use super::parameter_assignment::ParameterAssignment;
 use super::version::OpenScenarioVersion;
+use super::xml::{append_rendered, render_node};
 
 fn parse_document<'a>(xml: &'a str, expected_root: &str) -> Result<roxmltree::Document<'a>, Error> {
     let document = roxmltree::Document::parse(xml)
@@ -1001,53 +1002,6 @@ impl DeterministicMultiParameterDistribution {
     }
 }
 
-fn append_rendered(writer: &mut Writer<Vec<u8>>, xml: &str) -> Result<(), Error> {
-    let fragment = roxmltree::Document::parse(xml)
-        .map_err(|error| Error::xml(format!("failed to parse generated XML: {error}")))?;
-    let root = fragment.root_element();
-    let mut start = BytesStart::new(root.tag_name().name());
-    for attribute in root.attributes() {
-        start.push_attribute((attribute.name(), attribute.value()));
-    }
-    if root.children().any(|child| child.is_element()) {
-        writer
-            .write_event(Event::Start(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))?;
-        for child in root.children().filter(roxmltree::Node::is_element) {
-            append_node(writer, child)?;
-        }
-        writer
-            .write_event(Event::End(BytesEnd::new(root.tag_name().name())))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    } else {
-        writer
-            .write_event(Event::Empty(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    }
-}
-
-fn append_node(writer: &mut Writer<Vec<u8>>, node: roxmltree::Node<'_, '_>) -> Result<(), Error> {
-    let mut start = BytesStart::new(node.tag_name().name());
-    for attribute in node.attributes() {
-        start.push_attribute((attribute.name(), attribute.value()));
-    }
-    if node.children().any(|child| child.is_element()) {
-        writer
-            .write_event(Event::Start(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))?;
-        for child in node.children().filter(roxmltree::Node::is_element) {
-            append_node(writer, child)?;
-        }
-        writer
-            .write_event(Event::End(BytesEnd::new(node.tag_name().name())))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    } else {
-        writer
-            .write_event(Event::Empty(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    }
-}
-
 /// Range-based deterministic single-parameter distribution.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DistributionRange {
@@ -1286,12 +1240,6 @@ impl Deterministic {
         }
         Ok(deterministic)
     }
-}
-
-fn render_node(node: roxmltree::Node<'_, '_>) -> Result<String, Error> {
-    let mut writer = Writer::new(Vec::new());
-    append_node(&mut writer, node)?;
-    finish_xml(writer)
 }
 
 /// Top-level OpenSCENARIO parameter value distribution document.

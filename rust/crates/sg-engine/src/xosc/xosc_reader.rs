@@ -5,9 +5,6 @@ use std::thread::LocalKey;
 
 use quick_xml::Writer;
 use quick_xml::events::{BytesEnd, BytesStart, Event as XmlEvent};
-use xsd_schema::validation::{
-    CollectingValidationSink, SchemaValidator, SchemaValidity, ValidationFlags, drive_quick_xml,
-};
 use xsd_schema::{SchemaSet, load_and_process_schema};
 
 use crate::error::Error;
@@ -190,21 +187,8 @@ pub fn validate_schema_xml(xml: &str) -> Result<bool, Error> {
             "OpenSCENARIO version {major}.{minor} does not exist in the schema files provided."
         )));
     }
-    validate_with_version(minor, xml)
-}
-
-fn validate_instance(schema: &SchemaSet, xml: &str) -> Result<bool, Error> {
-    let validation_xml = crate::format::validation_copy(xml)?;
-    let validator = SchemaValidator::new(schema, ValidationFlags::default());
-    let (mut errors, mut warnings) = (Vec::new(), Vec::new());
-    let mut runtime = validator.start_run(CollectingValidationSink {
-        errors: &mut errors,
-        warnings: &mut warnings,
-    });
-    let outcome = drive_quick_xml(validation_xml.as_bytes(), &mut runtime, schema)
-        .map_err(|error| Error::xml(format!("failed to validate XML: {error}")))?;
-    drop(runtime);
-    Ok(errors.is_empty() && outcome.root_validity == Some(SchemaValidity::Valid))
+    let validation_xml = crate::format::validation_copy(xml, &document)?;
+    validate_with_version(minor, &validation_xml)
 }
 
 fn compile_schema(xsd: &str, name: &str) -> Result<SchemaSet, String> {
@@ -281,7 +265,7 @@ fn validate_using_slot(
         let mut cell = cell.borrow_mut();
         let cached = cell.get_or_insert_with(|| compile_schema(xsd, name));
         match cached {
-            Ok(schema) => validate_instance(schema, xml),
+            Ok(schema) => crate::validation::validate_instance(schema, xml),
             Err(message) => Err(Error::validation(format!(
                 "could not compile OpenSCENARIO 1.{minor} schema: {message}"
             ))),

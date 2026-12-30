@@ -32,12 +32,18 @@ road networks, while either XML format can also be used independently.
   `rust/crates/sg-cli/`
 - Stable C ABI v1.4 and C/C++ headers: `rust/bindings/sg-ffi/`
 - PyO3 extension and compatibility tests: `rust/bindings/sg-python/`
+- Performance regression benchmark: `rust/crates/sg-engine/benches/performance.rs`
 - Agent Skill and references: `skills/scenariogeneration/`
 - Architecture: [rust/ARCHITECTURE.md](rust/ARCHITECTURE.md)
 - Decisions: [rust/DECISIONS.md](rust/DECISIONS.md)
 - Build quickstart: [rust/README.md](rust/README.md)
 - Cross-platform verification: [rust/CROSS_PLATFORM.md](rust/CROSS_PLATFORM.md)
 - Final verification and human acceptance checklist: [rust/HANDOFF.md](rust/HANDOFF.md)
+
+The optimized internal paths keep `write_xml()` readable by default: Python
+`OpenDrive.write_xml()` and `Scenario.write_xml()` use `prettyprint=True` and
+emit declaration-bearing, four-space indented XML unless the caller explicitly
+requests compact output.
 
 OpenSCENARIO 1.0, 1.1, 1.2, 1.3.1, and 1.4 and OpenDRIVE 1.8 and 1.9 are
 validated against XSD schemas compiled into the Rust engine. Validation does

@@ -295,7 +295,7 @@ impl CatalogFile {
             .as_deref()
             .ok_or_else(|| Error::validation("No file has been created or opened"))?;
         let mut writer = if self.prettyprint {
-            Writer::new_with_indent(Vec::new(), ' ', 4)
+            Writer::new_with_indent(Vec::new(), b' ', 4)
         } else {
             Writer::new(Vec::new())
         };

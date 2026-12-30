@@ -16,6 +16,7 @@ use super::traffic_signal::TrafficSignalController;
 use super::utilities::MonitorDeclarations;
 use super::variable_declarations::VariableDeclarations;
 use super::version::OpenScenarioVersion;
+use super::xml::{append_rendered, render_node};
 
 fn find_child<'a, 'input>(
     node: roxmltree::Node<'a, 'input>,
@@ -24,41 +25,6 @@ fn find_child<'a, 'input>(
     node.children()
         .find(|child| child.is_element() && child.has_tag_name(tag))
         .ok_or_else(|| Error::missing_field(tag, node.tag_name().name()))
-}
-
-fn render_node(node: roxmltree::Node<'_, '_>) -> Result<String, Error> {
-    let mut writer = Writer::new(Vec::new());
-    append_node(&mut writer, node)?;
-    String::from_utf8(writer.into_inner())
-        .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))
-}
-
-fn append_rendered(writer: &mut Writer<Vec<u8>>, xml: &str) -> Result<(), Error> {
-    let document = roxmltree::Document::parse(xml)
-        .map_err(|error| Error::xml(format!("failed to parse generated XML: {error}")))?;
-    append_node(writer, document.root_element())
-}
-
-fn append_node(writer: &mut Writer<Vec<u8>>, node: roxmltree::Node<'_, '_>) -> Result<(), Error> {
-    let mut start = BytesStart::new(node.tag_name().name());
-    for attribute in node.attributes() {
-        start.push_attribute((attribute.name(), attribute.value()));
-    }
-    if node.children().any(|child| child.is_element()) {
-        writer
-            .write_event(XmlEvent::Start(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))?;
-        for child in node.children().filter(roxmltree::Node::is_element) {
-            append_node(writer, child)?;
-        }
-        writer
-            .write_event(XmlEvent::End(BytesEnd::new(node.tag_name().name())))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    } else {
-        writer
-            .write_event(XmlEvent::Empty(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    }
 }
 
 fn finish(

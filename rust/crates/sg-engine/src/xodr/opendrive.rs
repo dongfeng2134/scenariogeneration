@@ -1335,6 +1335,89 @@ pub struct OpenDrive {
     base: XodrBase,
 }
 
+#[derive(Debug)]
+struct RoadLookup {
+    by_id: HashMap<i32, usize>,
+    by_type: HashMap<i32, Vec<usize>>,
+    id_strings: Vec<String>,
+    adjacency: Vec<Vec<usize>>,
+}
+
+impl RoadLookup {
+    fn new(roads: &[Road]) -> Self {
+        let mut by_id = HashMap::with_capacity(roads.len());
+        let mut by_type: HashMap<i32, Vec<usize>> = HashMap::new();
+        let mut id_strings = Vec::with_capacity(roads.len());
+        for (index, road) in roads.iter().enumerate() {
+            by_id.entry(road.id).or_insert(index);
+            by_type.entry(road.road_type).or_default().push(index);
+            id_strings.push(road.id.to_string());
+        }
+
+        let mut adjacency = vec![Vec::new(); roads.len()];
+        for (index, road) in roads.iter().enumerate() {
+            for link in [road.predecessor(), road.successor()].into_iter().flatten() {
+                match link.element_type() {
+                    Some(ElementType::Road) => {
+                        if let Ok(road_id) = link.element_id().parse::<i32>()
+                            && let Some(&neighbor) = by_id.get(&road_id)
+                        {
+                            Self::connect(&mut adjacency, index, neighbor);
+                        }
+                    }
+                    Some(ElementType::Junction) => {
+                        if let Ok(junction_id) = link.element_id().parse::<i32>()
+                            && let Some(neighbors) = by_type.get(&junction_id)
+                        {
+                            for &neighbor in neighbors {
+                                Self::connect(&mut adjacency, index, neighbor);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for neighbor_id in road
+                .succ_direct_junction
+                .keys()
+                .chain(road.pred_direct_junction.keys())
+            {
+                if let Some(&neighbor) = by_id.get(neighbor_id) {
+                    Self::connect(&mut adjacency, index, neighbor);
+                }
+            }
+        }
+        for neighbors in &mut adjacency {
+            neighbors.sort_unstable();
+            neighbors.dedup();
+        }
+
+        Self {
+            by_id,
+            by_type,
+            id_strings,
+            adjacency,
+        }
+    }
+
+    fn connect(adjacency: &mut [Vec<usize>], left: usize, right: usize) {
+        if left == right {
+            return;
+        }
+        adjacency[left].push(right);
+        adjacency[right].push(left);
+    }
+
+    fn index(&self, id: i32) -> Option<usize> {
+        self.by_id.get(&id).copied()
+    }
+
+    fn targets_road(&self, link: &Link, road_index: usize) -> bool {
+        link.element_type() == Some(ElementType::Road)
+            && link.element_id() == self.id_strings[road_index]
+    }
+}
+
 impl PartialEq for OpenDrive {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name
@@ -1420,29 +1503,33 @@ impl OpenDrive {
                 format!("Road id {} has already been added. ", road.id),
             ));
         }
-        let mut object_ids: HashSet<String> = self
-            .roads
-            .iter()
-            .flat_map(|road| road.objects.iter())
-            .filter_map(|object| match object {
-                RoadObjectKind::Object(object) => object.id().map(str::to_owned),
-                _ => None,
-            })
-            .collect();
-        for object in &mut road.objects {
-            object.ensure_id(&mut object_ids);
+        if !road.objects.is_empty() {
+            let mut object_ids: HashSet<String> = self
+                .roads
+                .iter()
+                .flat_map(|road| road.objects.iter())
+                .filter_map(|object| match object {
+                    RoadObjectKind::Object(object) => object.id().map(str::to_owned),
+                    _ => None,
+                })
+                .collect();
+            for object in &mut road.objects {
+                object.ensure_id(&mut object_ids);
+            }
         }
-        let mut signal_ids: HashSet<String> = self
-            .roads
-            .iter()
-            .flat_map(|road| road.signals.iter())
-            .filter_map(|signal| match signal {
-                RoadSignalKind::Signal(signal) => signal.id().map(str::to_owned),
-                RoadSignalKind::Reference(reference) => reference.id().map(str::to_owned),
-            })
-            .collect();
-        for signal in &mut road.signals {
-            signal.ensure_id(&mut signal_ids);
+        if !road.signals.is_empty() {
+            let mut signal_ids: HashSet<String> = self
+                .roads
+                .iter()
+                .flat_map(|road| road.signals.iter())
+                .filter_map(|signal| match signal {
+                    RoadSignalKind::Signal(signal) => signal.id().map(str::to_owned),
+                    RoadSignalKind::Reference(reference) => reference.id().map(str::to_owned),
+                })
+                .collect();
+            for signal in &mut road.signals {
+                signal.ensure_id(&mut signal_ids);
+            }
         }
         self.roads.push(road);
         Ok(self)
@@ -1474,261 +1561,288 @@ impl OpenDrive {
         Ok(self)
     }
 
-    fn place_road_from_neighbor(&mut self, road_index: usize, neighbor_index: usize) -> bool {
-        let road = self.roads[road_index].clone();
-        let neighbor = self.roads[neighbor_index].clone();
-        let neighbor_start = neighbor.planview.start_pose();
-        let neighbor_end = neighbor.planview.end_pose();
-        let road_from_end_direct = road.succ_direct_junction.contains_key(&neighbor.id);
-        let road_from_start_direct = road.pred_direct_junction.contains_key(&neighbor.id);
-        let neighbor_from_end_direct = neighbor.succ_direct_junction.contains_key(&road.id);
-        let neighbor_from_start_direct = neighbor.pred_direct_junction.contains_key(&road.id);
-        let (from_end, neighbor_from_end, direct) = if (road_from_start_direct
-            || road_from_end_direct)
-            && (neighbor_from_start_direct || neighbor_from_end_direct)
-        {
-            (road_from_end_direct, neighbor_from_end_direct, true)
-        } else if let Some(link) = road.predecessor.as_ref().filter(|link| {
-            link.element_type() == Some(ElementType::Road)
-                && link.element_id() == neighbor.id.to_string()
-        }) {
-            let Some(contact) = link.contact_point() else {
+    fn place_road_from_neighbor(
+        &mut self,
+        road_index: usize,
+        neighbor_index: usize,
+        lookup: &RoadLookup,
+    ) -> bool {
+        let mut common_junction_pose = None;
+        let (from_end, neighbor_from_end, direct) = {
+            let road = &self.roads[road_index];
+            let neighbor = &self.roads[neighbor_index];
+            let road_from_end_direct = road.succ_direct_junction.contains_key(&neighbor.id);
+            let road_from_start_direct = road.pred_direct_junction.contains_key(&neighbor.id);
+            let neighbor_from_end_direct = neighbor.succ_direct_junction.contains_key(&road.id);
+            let neighbor_from_start_direct = neighbor.pred_direct_junction.contains_key(&road.id);
+            if (road_from_start_direct || road_from_end_direct)
+                && (neighbor_from_start_direct || neighbor_from_end_direct)
+            {
+                (road_from_end_direct, neighbor_from_end_direct, true)
+            } else if let Some(link) = road
+                .predecessor
+                .as_ref()
+                .filter(|link| lookup.targets_road(link, neighbor_index))
+            {
+                let Some(contact) = link.contact_point() else {
+                    return false;
+                };
+                (false, contact == ContactPoint::End, false)
+            } else if let Some(link) = road
+                .successor
+                .as_ref()
+                .filter(|link| lookup.targets_road(link, neighbor_index))
+            {
+                let Some(contact) = link.contact_point() else {
+                    return false;
+                };
+                (true, contact == ContactPoint::End, false)
+            } else if let Some((from_end, _)) = [
+                (false, road.predecessor.as_ref()),
+                (true, road.successor.as_ref()),
+            ]
+            .into_iter()
+            .find_map(|(from_end, link)| {
+                let link = link?;
+                if link.element_type() != Some(ElementType::Junction) {
+                    return None;
+                }
+                let junction_id = link.element_id().parse::<i32>().ok()?;
+                if neighbor.road_type != junction_id {
+                    return None;
+                }
+                Some((from_end, junction_id))
+            }) {
+                let neighbor_from_end = neighbor
+                    .successor
+                    .as_ref()
+                    .is_some_and(|link| lookup.targets_road(link, road_index));
+                let neighbor_from_start = neighbor
+                    .predecessor
+                    .as_ref()
+                    .is_some_and(|link| lookup.targets_road(link, road_index));
+                if !neighbor_from_end && !neighbor_from_start {
+                    return false;
+                }
+                if let Some((x, y, heading)) = self.neighbor_pose_from_main(
+                    neighbor.id,
+                    road.id,
+                    neighbor_from_end,
+                    from_end,
+                    false,
+                    lookup,
+                ) {
+                    common_junction_pose = Some((x, y, heading, from_end));
+                }
+                (from_end, neighbor_from_end, false)
+            } else {
                 return false;
+            }
+        };
+
+        if let Some((x, y, heading, from_end)) = common_junction_pose {
+            self.roads[road_index]
+                .planview
+                .set_start_point(x, y, heading);
+            self.roads[road_index].planview.adjust_geometries(from_end);
+            return true;
+        }
+
+        let (x, y, heading) = {
+            let road = &self.roads[road_index];
+            let neighbor = &self.roads[neighbor_index];
+            let (source_x, source_y, source_h) = if neighbor_from_end {
+                neighbor.planview.end_pose()
+            } else {
+                neighbor.planview.start_pose()
             };
-            (false, contact == ContactPoint::End, false)
-        } else if let Some(link) = road.successor.as_ref().filter(|link| {
-            link.element_type() == Some(ElementType::Road)
-                && link.element_id() == neighbor.id.to_string()
-        }) {
-            let Some(contact) = link.contact_point() else {
-                return false;
+            let present_h = if neighbor_from_end {
+                wrap_pi(source_h)
+            } else {
+                wrap_pi(source_h + std::f64::consts::PI)
             };
-            (true, contact == ContactPoint::End, false)
-        } else if let Some((from_end, _)) = [
-            (false, road.predecessor.as_ref()),
-            (true, road.successor.as_ref()),
-        ]
-        .into_iter()
-        .find_map(|(from_end, link)| {
-            let link = link?;
-            if link.element_type() != Some(ElementType::Junction) {
-                return None;
-            }
-            let junction_id = link.element_id().parse::<i32>().ok()?;
-            if neighbor.road_type != junction_id {
-                return None;
-            }
-            Some((from_end, junction_id))
-        }) {
-            let neighbor_from_end = neighbor.successor.as_ref().is_some_and(|link| {
-                link.element_type() == Some(ElementType::Road)
-                    && link.element_id() == road.id.to_string()
-            });
-            let neighbor_from_start = neighbor.predecessor.as_ref().is_some_and(|link| {
-                link.element_type() == Some(ElementType::Road)
-                    && link.element_id() == road.id.to_string()
-            });
-            if !neighbor_from_end && !neighbor_from_start {
-                return false;
-            }
-            if let Some((x, y, heading)) = self.neighbor_pose_from_main(
-                neighbor.id,
-                road.id,
-                neighbor_from_end,
-                from_end,
-                false,
-            ) {
-                self.roads[road_index]
-                    .planview
-                    .set_start_point(x, y, heading);
-                self.roads[road_index].planview.adjust_geometries(from_end);
-                return true;
-            }
-            (from_end, neighbor_from_end, false)
-        } else {
-            return false;
+            let lateral =
+                connection_lateral_offset(road, neighbor, from_end, neighbor_from_end, direct);
+            let offset_sign = if direct || from_end { -1.0 } else { 1.0 };
+            let shift = offset_sign * lateral;
+            (
+                source_x - shift * present_h.sin(),
+                source_y + shift * present_h.cos(),
+                present_h,
+            )
         };
-        let (source_x, source_y, source_h) = if neighbor_from_end {
-            neighbor_end
-        } else {
-            neighbor_start
-        };
-        let present_h = if neighbor_from_end {
-            wrap_pi(source_h)
-        } else {
-            wrap_pi(source_h + std::f64::consts::PI)
-        };
-        let lateral =
-            connection_lateral_offset(&road, &neighbor, from_end, neighbor_from_end, direct);
-        let offset_sign = if direct || from_end { -1.0 } else { 1.0 };
-        let shift = offset_sign * lateral;
-        let x = source_x - shift * present_h.sin();
-        let y = source_y + shift * present_h.cos();
         self.roads[road_index]
             .planview
-            .set_start_point(x, y, present_h);
+            .set_start_point(x, y, heading);
         self.roads[road_index].planview.adjust_geometries(from_end);
         true
     }
 
-    fn fit_adjustable_planview(&mut self, road_index: usize) -> bool {
-        if self.roads[road_index].adjustable_planview.is_none() {
-            return false;
-        }
+    fn fit_adjustable_planview(&mut self, road_index: usize, lookup: &RoadLookup) -> bool {
         let adjustable_settings = self.roads[road_index].adjustable_planview.clone();
-        let road = self.roads[road_index].clone();
-        let side_candidates = |from_end: bool| {
-            let mut candidates = Vec::new();
-            let link = if from_end {
-                road.successor.as_ref()
-            } else {
-                road.predecessor.as_ref()
-            };
-            if let Some(link) = link
-                && link.element_type() == Some(ElementType::Road)
-                && let Ok(id) = link.element_id().parse::<i32>()
-            {
-                candidates.push((id, link.contact_point(), false, false));
-            }
-            let direct = if from_end {
-                &road.succ_direct_junction
-            } else {
-                &road.pred_direct_junction
-            };
-            for id in direct.keys() {
-                let neighbor_from_end = self
-                    .roads
-                    .iter()
-                    .find(|candidate| candidate.id == *id)
-                    .is_some_and(|neighbor| neighbor.succ_direct_junction.contains_key(&road.id));
-                candidates.push((
-                    *id,
-                    if neighbor_from_end {
-                        Some(ContactPoint::End)
-                    } else {
-                        Some(ContactPoint::Start)
-                    },
-                    true,
-                    false,
-                ));
-            }
-            if let Some(link) = link
-                && link.element_type() == Some(ElementType::Junction)
-                && let Ok(junction_id) = link.element_id().parse::<i32>()
-                && let Some((neighbor_id, neighbor_from_end)) =
-                    self.roads.iter().find_map(|candidate| {
-                        if candidate.id == road.id
-                            || candidate.road_type != junction_id
-                            || !candidate.planview.adjusted
-                        {
-                            return None;
-                        }
-                        let from_end = candidate.successor.as_ref().is_some_and(|candidate_link| {
-                            candidate_link.element_type() == Some(ElementType::Road)
-                                && candidate_link.element_id() == road.id.to_string()
-                        });
-                        let from_start =
-                            candidate
-                                .predecessor
-                                .as_ref()
-                                .is_some_and(|candidate_link| {
-                                    candidate_link.element_type() == Some(ElementType::Road)
-                                        && candidate_link.element_id() == road.id.to_string()
-                                });
-                        (from_end || from_start).then_some((candidate.id, from_end))
-                    })
-            {
-                candidates.push((
-                    neighbor_id,
-                    Some(if neighbor_from_end {
-                        ContactPoint::End
-                    } else {
-                        ContactPoint::Start
-                    }),
-                    false,
-                    true,
-                ));
-            }
-            candidates
+        let Some(adjustable_settings) = adjustable_settings else {
+            return false;
         };
-        let source_pose = |from_end: bool,
-                           neighbor_id: i32,
-                           neighbor_contact: Option<ContactPoint>,
-                           direct: bool,
-                           common_junction: bool| {
-            if common_junction {
-                let main_from_end = neighbor_contact == Some(ContactPoint::End);
-                let (x, y, h) = self.neighbor_pose_from_main(
-                    neighbor_id,
-                    road.id,
-                    main_from_end,
-                    from_end,
-                    false,
-                )?;
-                Some((
-                    x,
-                    y,
-                    if from_end {
-                        wrap_pi(h + std::f64::consts::PI)
-                    } else {
-                        h
-                    },
-                ))
-            } else if direct {
-                let (x, y, h) = self.connection_pose_for(
-                    &road,
-                    neighbor_id,
-                    from_end,
-                    neighbor_contact != Some(ContactPoint::Start),
-                    true,
-                )?;
-                Some((
-                    x,
-                    y,
-                    if from_end {
-                        wrap_pi(h + std::f64::consts::PI)
-                    } else {
-                        h
-                    },
-                ))
-            } else {
-                let neighbor_from_end = neighbor_contact != Some(ContactPoint::Start);
-                let neighbor = self
-                    .roads
-                    .iter()
-                    .find(|candidate| candidate.id() == neighbor_id)?;
-                if !neighbor.planview.adjusted {
-                    return None;
-                }
-                let (x, y, h) = if neighbor_from_end {
-                    neighbor.planview.end_pose()
+
+        let fitted = {
+            let road = &self.roads[road_index];
+            let side_candidates = |from_end: bool| {
+                let mut candidates = Vec::new();
+                let link = if from_end {
+                    road.successor.as_ref()
                 } else {
-                    neighbor.planview.start_pose()
+                    road.predecessor.as_ref()
                 };
-                Some((
-                    x,
-                    y,
-                    if from_end == neighbor_from_end {
-                        wrap_pi(h - std::f64::consts::PI)
+                if let Some(link) = link
+                    && link.element_type() == Some(ElementType::Road)
+                    && let Ok(id) = link.element_id().parse::<i32>()
+                {
+                    candidates.push((id, link.contact_point(), false, false));
+                }
+                let direct = if from_end {
+                    &road.succ_direct_junction
+                } else {
+                    &road.pred_direct_junction
+                };
+                for id in direct.keys() {
+                    let neighbor_from_end = lookup.index(*id).is_some_and(|neighbor_index| {
+                        self.roads[neighbor_index]
+                            .succ_direct_junction
+                            .contains_key(&road.id)
+                    });
+                    candidates.push((
+                        *id,
+                        if neighbor_from_end {
+                            Some(ContactPoint::End)
+                        } else {
+                            Some(ContactPoint::Start)
+                        },
+                        true,
+                        false,
+                    ));
+                }
+                if let Some(link) = link
+                    && link.element_type() == Some(ElementType::Junction)
+                    && let Ok(junction_id) = link.element_id().parse::<i32>()
+                    && let Some((neighbor_id, neighbor_from_end)) =
+                        lookup.by_type.get(&junction_id).and_then(|candidates| {
+                            candidates.iter().find_map(|&candidate_index| {
+                                let candidate = &self.roads[candidate_index];
+                                if candidate.id == road.id
+                                    || candidate.road_type != junction_id
+                                    || !candidate.planview.adjusted
+                                {
+                                    return None;
+                                }
+                                let from_end =
+                                    candidate.successor.as_ref().is_some_and(|candidate_link| {
+                                        lookup.targets_road(candidate_link, road_index)
+                                    });
+                                let from_start =
+                                    candidate
+                                        .predecessor
+                                        .as_ref()
+                                        .is_some_and(|candidate_link| {
+                                            lookup.targets_road(candidate_link, road_index)
+                                        });
+                                (from_end || from_start).then_some((candidate.id, from_end))
+                            })
+                        })
+                {
+                    candidates.push((
+                        neighbor_id,
+                        Some(if neighbor_from_end {
+                            ContactPoint::End
+                        } else {
+                            ContactPoint::Start
+                        }),
+                        false,
+                        true,
+                    ));
+                }
+                candidates
+            };
+            let source_pose = |from_end: bool,
+                               neighbor_id: i32,
+                               neighbor_contact: Option<ContactPoint>,
+                               direct: bool,
+                               common_junction: bool| {
+                if common_junction {
+                    let main_from_end = neighbor_contact == Some(ContactPoint::End);
+                    let (x, y, h) = self.neighbor_pose_from_main(
+                        neighbor_id,
+                        road.id,
+                        main_from_end,
+                        from_end,
+                        false,
+                        lookup,
+                    )?;
+                    Some((
+                        x,
+                        y,
+                        if from_end {
+                            wrap_pi(h + std::f64::consts::PI)
+                        } else {
+                            h
+                        },
+                    ))
+                } else if direct {
+                    let (x, y, h) = self.connection_pose_for(
+                        road,
+                        neighbor_id,
+                        from_end,
+                        neighbor_contact != Some(ContactPoint::Start),
+                        true,
+                        lookup,
+                    )?;
+                    Some((
+                        x,
+                        y,
+                        if from_end {
+                            wrap_pi(h + std::f64::consts::PI)
+                        } else {
+                            h
+                        },
+                    ))
+                } else {
+                    let neighbor_from_end = neighbor_contact != Some(ContactPoint::Start);
+                    let neighbor = lookup
+                        .index(neighbor_id)
+                        .and_then(|index| self.roads.get(index))?;
+                    if !neighbor.planview.adjusted {
+                        return None;
+                    }
+                    let (x, y, h) = if neighbor_from_end {
+                        neighbor.planview.end_pose()
                     } else {
-                        h
-                    },
-                ))
-            }
-        };
-        let start_pose =
-            side_candidates(false)
-                .into_iter()
-                .find_map(|(id, contact, direct, common)| {
-                    source_pose(false, id, contact, direct, common)
-                });
-        let end_pose =
-            side_candidates(true)
-                .into_iter()
-                .find_map(|(id, contact, direct, common)| {
-                    source_pose(true, id, contact, direct, common)
-                });
-        if let (Some(start), Some(end)) = (start_pose, end_pose) {
+                        neighbor.planview.start_pose()
+                    };
+                    Some((
+                        x,
+                        y,
+                        if from_end == neighbor_from_end {
+                            wrap_pi(h - std::f64::consts::PI)
+                        } else {
+                            h
+                        },
+                    ))
+                }
+            };
+            let start_pose =
+                side_candidates(false)
+                    .into_iter()
+                    .find_map(|(id, contact, direct, common)| {
+                        source_pose(false, id, contact, direct, common)
+                    });
+            let end_pose =
+                side_candidates(true)
+                    .into_iter()
+                    .find_map(|(id, contact, direct, common)| {
+                        source_pose(true, id, contact, direct, common)
+                    });
+            let (Some(start), Some(end)) = (start_pose, end_pose) else {
+                return false;
+            };
             let mut planview = PlanView::with_start_point(start.0, start.1, start.2);
             let geometries = fit_clothoid_geometries_between(start, end).unwrap_or_else(|| {
                 let length = ((end.0 - start.0).powi(2) + (end.1 - start.1).powi(2)).sqrt();
@@ -1739,42 +1853,45 @@ impl OpenDrive {
             }
             planview.adjust_geometries(false);
             let total_length = planview.get_total_length();
-            let has_definitions = adjustable_settings.as_ref().is_some_and(|settings| {
-                settings.left_lane_defs.is_some() || settings.right_lane_defs.is_some()
-            });
+            let has_definitions = adjustable_settings.left_lane_defs.is_some()
+                || adjustable_settings.right_lane_defs.is_some();
             let inherited_lanes = if !has_definitions {
-                adjustable_settings.as_ref().and_then(|settings| {
-                    self.inherited_adjustable_lanes(&road, total_length, settings)
-                })
+                self.inherited_adjustable_lanes(road, total_length, &adjustable_settings, lookup)
             } else {
                 None
             };
             let generated_lanes = if has_definitions {
-                adjustable_settings.as_ref().and_then(|settings| {
-                    create_lanes_merge_split(
-                        settings.right_lane_defs.clone().unwrap_or(LaneSide::Absent),
-                        settings.left_lane_defs.clone().unwrap_or(LaneSide::Absent),
-                        total_length,
-                        settings.center_road_mark.clone(),
-                        settings.lane_width.unwrap_or(3.0),
-                        settings.lane_width_end,
-                    )
-                    .ok()
-                    .filter(|lanes| !lanes.lane_sections().is_empty())
-                })
+                create_lanes_merge_split(
+                    adjustable_settings
+                        .right_lane_defs
+                        .clone()
+                        .unwrap_or(LaneSide::Absent),
+                    adjustable_settings
+                        .left_lane_defs
+                        .clone()
+                        .unwrap_or(LaneSide::Absent),
+                    total_length,
+                    adjustable_settings.center_road_mark.clone(),
+                    adjustable_settings.lane_width.unwrap_or(3.0),
+                    adjustable_settings.lane_width_end,
+                )
+                .ok()
+                .filter(|lanes| !lanes.lane_sections().is_empty())
             } else {
                 None
             };
-            self.roads[road_index].planview = planview;
-            self.roads[road_index].adjustable_planview = None;
-            if let Some(lanes) = generated_lanes {
-                self.roads[road_index].lanes = lanes;
-            } else if let Some(lanes) = inherited_lanes {
-                self.roads[road_index].lanes = lanes;
-            }
-            return true;
+            (planview, generated_lanes, inherited_lanes)
+        };
+
+        let (planview, generated_lanes, inherited_lanes) = fitted;
+        self.roads[road_index].planview = planview;
+        self.roads[road_index].adjustable_planview = None;
+        if let Some(lanes) = generated_lanes {
+            self.roads[road_index].lanes = lanes;
+        } else if let Some(lanes) = inherited_lanes {
+            self.roads[road_index].lanes = lanes;
         }
-        false
+        true
     }
 
     fn inherited_adjustable_lanes(
@@ -1782,6 +1899,7 @@ impl OpenDrive {
         road: &Road,
         total_length: f64,
         settings: &super::geometry::AdjustablePlanview,
+        lookup: &RoadLookup,
     ) -> Option<Lanes> {
         let predecessor_link = road.predecessor.as_ref()?;
         let successor_link = road.successor.as_ref()?;
@@ -1792,14 +1910,12 @@ impl OpenDrive {
         }
         let predecessor_id = predecessor_link.element_id().parse::<i32>().ok()?;
         let successor_id = successor_link.element_id().parse::<i32>().ok()?;
-        let predecessor = self
-            .roads
-            .iter()
-            .find(|candidate| candidate.id() == predecessor_id)?;
-        let successor = self
-            .roads
-            .iter()
-            .find(|candidate| candidate.id() == successor_id)?;
+        let predecessor = lookup
+            .index(predecessor_id)
+            .and_then(|index| self.roads.get(index))?;
+        let successor = lookup
+            .index(successor_id)
+            .and_then(|index| self.roads.get(index))?;
         let predecessor_from_end = predecessor_link.contact_point() == Some(ContactPoint::End);
         let successor_from_end = successor_link.contact_point() == Some(ContactPoint::End);
 
@@ -1879,11 +1995,11 @@ impl OpenDrive {
         from_end: bool,
         neighbor_from_end: bool,
         direct: bool,
+        lookup: &RoadLookup,
     ) -> Option<(f64, f64, f64)> {
-        let neighbor = self
-            .roads
-            .iter()
-            .find(|candidate| candidate.id == neighbor_id)?;
+        let neighbor = lookup
+            .index(neighbor_id)
+            .and_then(|index| self.roads.get(index))?;
         if !neighbor.planview.adjusted {
             return None;
         }
@@ -1913,18 +2029,17 @@ impl OpenDrive {
         main_from_end: bool,
         neighbor_from_end: bool,
         direct: bool,
+        lookup: &RoadLookup,
     ) -> Option<(f64, f64, f64)> {
-        let main = self
-            .roads
-            .iter()
-            .find(|candidate| candidate.id() == main_id)?;
+        let main = lookup
+            .index(main_id)
+            .and_then(|index| self.roads.get(index))?;
         if !main.planview.adjusted {
             return None;
         }
-        let neighbor = self
-            .roads
-            .iter()
-            .find(|candidate| candidate.id() == neighbor_id)?;
+        let neighbor = lookup
+            .index(neighbor_id)
+            .and_then(|index| self.roads.get(index))?;
         let (x, y, h) = if main_from_end {
             main.planview.end_pose()
         } else {
@@ -1944,51 +2059,55 @@ impl OpenDrive {
         Some((x, y, present_h))
     }
 
-    fn fit_connecting_road(&mut self, road_index: usize) -> bool {
-        let road = self.roads[road_index].clone();
-        if road.road_type == -1 || road.planview.adjusted {
-            return false;
-        }
-        let predecessor = road.predecessor.as_ref().and_then(|link| {
-            if link.element_type() != Some(ElementType::Road) {
-                return None;
+    fn fit_connecting_road(&mut self, road_index: usize, lookup: &RoadLookup) -> bool {
+        let fitted = {
+            let road = &self.roads[road_index];
+            if road.road_type == -1 || road.planview.adjusted {
+                return false;
             }
-            let id = link.element_id().parse::<i32>().ok()?;
-            let neighbor_from_end = link.contact_point() == Some(ContactPoint::End);
-            self.connection_pose_for(&road, id, false, neighbor_from_end, false)
-        });
-        let successor = road.successor.as_ref().and_then(|link| {
-            if link.element_type() != Some(ElementType::Road) {
-                return None;
-            }
-            let id = link.element_id().parse::<i32>().ok()?;
-            let neighbor_from_end = link.contact_point() == Some(ContactPoint::End);
-            self.connection_pose_for(&road, id, true, neighbor_from_end, false)
-        });
-        let (main_from_end, mut planview) = if let Some(start) = predecessor {
-            (false, PlanView::with_start_point(start.0, start.1, start.2))
-        } else if successor.is_some() {
-            (true, PlanView::default())
-        } else {
-            return false;
-        };
-        for geometry in road.planview.raw_geometries().iter().cloned() {
-            let _ = planview.add_geometry(geometry, None);
-        }
-        if main_from_end {
-            let Some(end) = successor else {
+            let predecessor = road.predecessor.as_ref().and_then(|link| {
+                if link.element_type() != Some(ElementType::Road) {
+                    return None;
+                }
+                let id = link.element_id().parse::<i32>().ok()?;
+                let neighbor_from_end = link.contact_point() == Some(ContactPoint::End);
+                self.connection_pose_for(road, id, false, neighbor_from_end, false, lookup)
+            });
+            let successor = road.successor.as_ref().and_then(|link| {
+                if link.element_type() != Some(ElementType::Road) {
+                    return None;
+                }
+                let id = link.element_id().parse::<i32>().ok()?;
+                let neighbor_from_end = link.contact_point() == Some(ContactPoint::End);
+                self.connection_pose_for(road, id, true, neighbor_from_end, false, lookup)
+            });
+            let (main_from_end, mut planview) = if let Some(start) = predecessor {
+                (false, PlanView::with_start_point(start.0, start.1, start.2))
+            } else if successor.is_some() {
+                (true, PlanView::default())
+            } else {
                 return false;
             };
-            planview.set_start_point(end.0, end.1, end.2);
-        }
-        planview.adjust_geometries(main_from_end);
-        self.roads[road_index].planview = planview;
+            for geometry in road.planview.raw_geometries().iter().cloned() {
+                let _ = planview.add_geometry(geometry, None);
+            }
+            if main_from_end {
+                let Some(end) = successor else {
+                    return false;
+                };
+                planview.set_start_point(end.0, end.1, end.2);
+            }
+            planview.adjust_geometries(main_from_end);
+            planview
+        };
+        self.roads[road_index].planview = fitted;
         true
     }
 
     pub fn adjust_startpoints(&mut self) -> Result<(), Error> {
         self.warnings.clear();
-        self.validate_link_consistency()?;
+        let lookup = RoadLookup::new(&self.roads);
+        self.validate_link_consistency(&lookup)?;
         for road in &mut self.roads {
             if road.planview.fixed && !road.planview.adjusted {
                 road.planview.adjust_geometries(false);
@@ -2009,22 +2128,24 @@ impl OpenDrive {
                     continue;
                 }
                 if self.roads[index].is_adjustable_planview() {
-                    if self.fit_adjustable_planview(index) {
+                    if self.fit_adjustable_planview(index, &lookup) {
                         progress += 1;
                     }
                     continue;
                 }
-                if self.fit_connecting_road(index) {
+                if self.fit_connecting_road(index, &lookup) {
                     progress += 1;
                     continue;
                 }
-                let neighbors: Vec<usize> = (0..self.roads.len())
+                let neighbors: Vec<usize> = lookup.adjacency[index]
+                    .iter()
+                    .copied()
                     .filter(|neighbor| {
                         *neighbor != index && self.roads[*neighbor].planview.adjusted
                     })
                     .collect();
                 for neighbor in neighbors {
-                    if self.place_road_from_neighbor(index, neighbor) {
+                    if self.place_road_from_neighbor(index, neighbor, &lookup) {
                         progress += 1;
                         break;
                     }
@@ -2041,16 +2162,24 @@ impl OpenDrive {
                  if the roads are disconnected, please add a start position for one of the planviews.",
             ));
         }
-        for first in 0..self.roads.len() {
-            for second in (first + 1)..self.roads.len() {
-                self.collect_pose_warnings(first, second);
+        let mut linked_pairs = Vec::new();
+        for (first, neighbors) in lookup.adjacency.iter().enumerate() {
+            for &second in neighbors {
+                if first < second {
+                    linked_pairs.push((first, second));
+                }
             }
+        }
+        linked_pairs.sort_unstable();
+        linked_pairs.dedup();
+        for (first, second) in linked_pairs {
+            self.collect_pose_warnings(first, second, &lookup);
         }
         Ok(())
     }
 
-    fn validate_link_consistency(&self) -> Result<(), Error> {
-        for main in &self.roads {
+    fn validate_link_consistency(&self, lookup: &RoadLookup) -> Result<(), Error> {
+        for (main_index, main) in self.roads.iter().enumerate() {
             for (at_end, link) in [(false, main.predecessor()), (true, main.successor())] {
                 let Some(link) = link else {
                     continue;
@@ -2061,23 +2190,24 @@ impl OpenDrive {
                 let Ok(neighbor_id) = link.element_id().parse::<i32>() else {
                     continue;
                 };
-                let Some(neighbor) = self.roads.iter().find(|road| road.id == neighbor_id) else {
+                let Some(neighbor_index) = lookup.index(neighbor_id) else {
                     continue;
                 };
+                let neighbor = &self.roads[neighbor_index];
                 let back = match link.contact_point() {
                     Some(ContactPoint::Start) => neighbor.predecessor(),
                     Some(ContactPoint::End) => neighbor.successor(),
                     None => None,
                 };
                 let (back_type, back_id) = if main.road_type == -1 {
-                    (ElementType::Road, main.id.to_string())
+                    (ElementType::Road, lookup.id_strings[main_index].clone())
                 } else {
                     (ElementType::Junction, main.road_type.to_string())
                 };
                 let links_back = |candidate: Option<&Link>| {
                     candidate.is_some_and(|candidate| {
                         candidate.element_type() == Some(back_type)
-                            && candidate.element_id() == back_id
+                            && candidate.element_id() == back_id.as_str()
                     })
                 };
                 if !links_back(neighbor.predecessor()) && !links_back(neighbor.successor()) {
@@ -2112,17 +2242,17 @@ impl OpenDrive {
         Ok(())
     }
 
-    fn collect_pose_warnings(&mut self, first: usize, second: usize) {
+    fn collect_pose_warnings(&mut self, first: usize, second: usize, lookup: &RoadLookup) {
         for (main, neighbor) in [(first, second), (second, first)] {
             let main_road = &self.roads[main];
             let neighbor_road = &self.roads[neighbor];
             let successor = main_road.successor.as_ref().filter(|link| {
                 link.element_type() == Some(ElementType::Road)
-                    && link.element_id() == neighbor_road.id.to_string()
+                    && link.element_id() == lookup.id_strings[neighbor].as_str()
             });
             let predecessor = main_road.predecessor.as_ref().filter(|link| {
                 link.element_type() == Some(ElementType::Road)
-                    && link.element_id() == neighbor_road.id.to_string()
+                    && link.element_id() == lookup.id_strings[neighbor].as_str()
             });
             if successor.is_some() && predecessor.is_some() {
                 continue;

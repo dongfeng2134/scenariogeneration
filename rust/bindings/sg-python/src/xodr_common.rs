@@ -32,8 +32,7 @@ pub(crate) fn write_xml_element(
     filename: &str,
     prettyprint: bool,
 ) -> PyResult<()> {
-    let xml = element.to_xml().map_err(map_engine_error)?;
-    sg_engine::format::write_xml(&xml, filename, prettyprint, true).map_err(map_engine_error)
+    sg_engine::format::write_xml_element(element, filename, prettyprint).map_err(map_engine_error)
 }
 
 pub(crate) fn path_from_any(value: &Bound<'_, PyAny>) -> PyResult<String> {

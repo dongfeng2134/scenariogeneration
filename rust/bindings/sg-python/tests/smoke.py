@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import pathlib
 import sys
+import tempfile
 import warnings
 import xml.etree.ElementTree as ET
 
@@ -29,6 +30,7 @@ def load_extension():
 
 
 module = load_extension()
+xodr = module.xodr
 xosc = module.xosc
 date = dt.datetime(2026, 12, 29, 12, 34, 56, 789000)
 
@@ -1287,5 +1289,18 @@ assert (
     xosc.ControllerAction.parse(controller_action.get_element())
     == controller_action
 )
+
+with tempfile.TemporaryDirectory() as temporary_directory:
+    road = xodr.create_road(xodr.Line(10.0), 1, 1, 1)
+    network = xodr.OpenDrive("formatted-smoke")
+    network.add_road(road)
+    network.adjust_roads_and_lanes()
+    output = pathlib.Path(temporary_directory) / "formatted.xodr"
+    network.write_xml(str(output))
+    text = output.read_text(encoding="utf-8")
+    assert text.startswith("<?xml version='1.0' encoding='utf-8'?>\n")
+    assert "\n    <header " in text
+    assert "\n    <road " in text
+    assert "\n        <planView>" in text
 
 print("scenariogeneration XOSC smoke tests passed")

@@ -899,15 +899,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quick-xml"
-version = "0.43.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
-dependencies = [
- "memchr",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1045,15 +1036,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3cd14fd5e3b777a7422cca79358c57a8f6e3a703d9ac187448d0daf220c2407f"
 
 [[package]]
-name = "roxmltree"
-version = "0.21.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
-dependencies = [
- "memchr",
-]
-
-[[package]]
 name = "rust_decimal"
 version = "1.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1139,7 +1121,7 @@ name = "sg-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
- "roxmltree 0.21.3",
+ "roxmltree",
  "serde_json",
  "sg-engine",
 ]
@@ -1149,8 +1131,8 @@ name = "sg-engine"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "quick-xml 0.43.0",
- "roxmltree 0.21.3",
+ "quick-xml",
+ "roxmltree",
  "xsd-schema",
 ]
 
@@ -1604,10 +1586,10 @@ dependencies = [
  "lalrpop-util",
  "num-bigint",
  "once_cell",
- "quick-xml 0.42.0",
+ "quick-xml",
  "regex",
  "regexml-fork",
- "roxmltree 0.19.0",
+ "roxmltree",
  "rust_decimal",
  "slotmap",
  "thiserror",

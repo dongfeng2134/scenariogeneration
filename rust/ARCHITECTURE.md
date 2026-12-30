@@ -51,6 +51,25 @@ The official schema files are checked into
 files at runtime, or access the network. Compiled `SchemaSet` instances are
 cached per thread because the validator cache is not `Sync`.
 
+### Performance-critical internal paths
+
+The core keeps the public front doors independent while avoiding avoidable
+work inside the engine:
+
+- OpenDRIVE adjustment builds a `road_id` index and adjacency list for each
+  adjustment pass and checks pose warnings only for actual road links.
+- XOSC fragments append already rendered child XML directly instead of parsing
+  generated child XML back into a second tree.
+- XSD validation parses the input document once for root/version metadata,
+  creates a schema-sanitized copy only when a `schemaLocation` attribute is
+  present, and shares validator execution between XOSC and OpenDRIVE.
+- Python OpenDRIVE snapshots are cached and invalidated by road revisions;
+  `write_xml()` writes the OpenDRIVE element tree directly to a four-space
+  pretty XML file.
+
+These optimizations do not change the public standards versions or the
+`write_xml(prettyprint=True)` formatting contract. The C ABI remains v1.4.
+
 ### `sg-ffi`
 
 `sg-ffi` exposes a stable, capability-oriented C ABI, currently version 1.4
@@ -142,6 +161,8 @@ standalone build without the Python package tree.
 
 - `rust/Cargo.toml`: workspace manifest.
 - `rust/crates/sg-engine/`: shared Rust core and embedded schemas.
+- `rust/crates/sg-engine/benches/performance.rs`: lightweight regression
+  benchmark for OpenDRIVE and XOSC paths.
 - `rust/crates/sg-cli/`: deterministic `scenariogeneration` CLI.
 - `rust/bindings/sg-ffi/`: C ABI, C/C++ headers, and smoke sources.
 - `rust/bindings/sg-python/`: PyO3 extension and Python compatibility tests.

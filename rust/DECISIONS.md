@@ -168,3 +168,27 @@ Consequences: Any shell-capable agent or CI runner can use the same CLI and
 Skill without a daemon. Complex authoring stays in the Rust/Python APIs rather
 than becoming a brittle CLI configuration DSL. An MCP adapter can later wrap
 the engine or CLI if remote or non-shell clients require one.
+
+## ADR-011: Preserve behavior while removing avoidable internal passes
+
+Status: accepted (2026-12-30)
+
+Context: Correctness migration left several performance and maintenance costs:
+OpenDRIVE placement scanned all roads and deep-cloned whole `Road` values,
+XOSC parent serializers reparsed rendered child XML, validation parsed large
+documents multiple times, and Python OpenDRIVE snapshots rebuilt the complete
+network on every read/write.
+
+Decision: Keep the shared-core and independent-front-door architecture, but
+use indexed/adjoining-road traversal for adjustment, append already rendered
+XOSC fragments directly, share the validation runner and skip sanitization
+copies when no `schemaLocation` attribute exists, cache Python snapshots by
+road identity/revision, and write `XmlElement` trees directly. The
+`write_xml(prettyprint=True)` contract remains four-space formatted XML with a
+declaration; compact output requires an explicit `prettyprint=False`.
+
+Consequences: Large OpenDRIVE networks avoid quadratic road scans; XOSC and
+Python file writes avoid redundant XML round trips; repeated Python reads do
+not rebuild unchanged networks. Public standards versions, C ABI v1.4, and
+Python compatibility behavior stay unchanged and continue to be guarded by
+the four-platform test matrix.

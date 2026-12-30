@@ -19,7 +19,7 @@ cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D war
 cargo test --manifest-path rust/Cargo.toml --workspace
 ```
 
-Expected: formatting and Clippy succeed, and 188 workspace tests pass.
+Expected: formatting and Clippy succeed, and 189 workspace tests pass.
 
 A default `cargo build --manifest-path rust/Cargo.toml` builds only
 `sg-engine`, `sg-cli`, and `sg-ffi`; it does not invoke PyO3 or require a
@@ -33,6 +33,16 @@ the package without the Python tree:
 ```powershell
 cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline
 ```
+
+Run the lightweight performance benchmark:
+
+```powershell
+cargo bench --manifest-path rust/Cargo.toml -p sg-engine --bench performance
+```
+
+It reports indexed OpenDRIVE network construction/adjustment/serialization and
+in-process validation timings; it is a regression signal, not a cross-machine
+benchmark comparison.
 
 ## CLI and Agent Skill
 
@@ -93,6 +103,11 @@ uv run --isolated --no-project --python 3.12 --with maturin `
 The resulting wheel contains only the compiled `scenariogeneration` extension
 and distribution metadata. It contains zero `.py` implementation files and
 does not include the original Python package or schema files.
+
+Python `OpenDrive.write_xml()` and `Scenario.write_xml()` keep `prettyprint=True`
+as their default. The OpenDRIVE writer emits a declaration plus four-space
+indented elements directly; callers that explicitly pass `prettyprint=False`
+get compact XML.
 
 ## C and C++ ABI
 

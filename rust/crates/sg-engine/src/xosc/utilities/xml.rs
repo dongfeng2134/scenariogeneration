@@ -45,9 +45,7 @@ pub(crate) fn end(writer: &mut Writer<Vec<u8>>, name: &str) -> Result<(), Error>
 }
 
 pub(crate) fn write_xml(writer: &mut Writer<Vec<u8>>, xml: &str) -> Result<(), Error> {
-    let document = roxmltree::Document::parse(xml)
-        .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
-    write_node(writer, document.root_element())
+    super::super::xml::append_rendered(writer, xml)
 }
 
 fn write_node(writer: &mut Writer<Vec<u8>>, node: roxmltree::Node<'_, '_>) -> Result<(), Error> {

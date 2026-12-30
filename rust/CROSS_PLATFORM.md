@@ -21,7 +21,7 @@ verification; OrbStack was not required for the accepted result.
 | --- | --- | --- | --- | --- |
 | `cargo fmt --all -- --check` | pass | pass | pass | pass |
 | Clippy, all targets, warnings denied | pass | pass | pass | pass |
-| `cargo test --workspace` | 188 passed | 188 passed | 188 passed | 188 passed |
+| `cargo test --workspace` | 189 passed | 189 passed | 189 passed | 189 passed |
 | C and C++ ABI smoke | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 |
 | Python compatibility suite | 1918 passed | 1918 passed | 1918 passed | 1918 passed |
 | CLI integration tests | 5 passed | 5 passed | 5 passed | 5 passed |
@@ -31,9 +31,10 @@ verification; OrbStack was not required for the accepted result.
 | isolated wheel import | pass | pass | pass | pass |
 
 Python warnings are expected upstream deprecation and roadmark-loop warnings:
-68 in a normal single-process run. Kiri used 12 xdist workers to shorten the
-QEMU run, so the same warning set was aggregated for 112 reported warnings;
-there were no failures.
+68 in a normal single-process run, including the final Kiri run. Kiri used
+`-n 1` for the final native compatibility run because the upstream tests
+mutate the process-global `VersionBase`; higher xdist worker counts can cause
+cross-test state coupling. There were no failures.
 
 The WSL `cargo package -p sg-engine --allow-dirty --offline` check also passed,
 confirming that the core package builds from its own Rust files and embedded
@@ -92,6 +93,13 @@ product.
 The C/C++ verification compiles `header_smoke.c` as C11 and
 `header_smoke.cpp` as C++17 against the public headers, links the built
 `sg-ffi` library, and expects both processes to exit `0`.
+
+The optimization pass was verified on the same matrix. The OpenDRIVE fast path
+uses indexed road adjacency, XOSC fragments no longer parse rendered children,
+validation avoids unnecessary sanitization copies, Python snapshots are
+revision-cached, and `write_xml(prettyprint=True)` is covered by a native
+four-space-formatting and CDATA smoke. `cargo bench -p sg-engine --bench
+performance` is the lightweight regression command.
 
 ## Release boundary
 

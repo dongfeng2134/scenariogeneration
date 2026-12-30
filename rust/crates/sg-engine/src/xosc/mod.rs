@@ -44,6 +44,7 @@ mod variable_declarations;
 mod vehicle;
 mod version;
 mod versioned_enum;
+mod xml;
 mod xosc_reader;
 
 pub use axle::Axle;

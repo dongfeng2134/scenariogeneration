@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use pyo3::basic::CompareOp;
@@ -678,6 +679,7 @@ impl_xodr_base_methods!(PyRoadTypeEntry);
 #[pyclass(name = "Road", module = "scenariogeneration.xodr")]
 pub(crate) struct PyRoad {
     pub(crate) inner: Arc<Mutex<Road>>,
+    revision: Arc<AtomicU64>,
     live_objects: Vec<(usize, Py<PyAny>)>,
     live_signals: Vec<(usize, Py<PyAny>)>,
 }
@@ -694,6 +696,7 @@ impl PyRoad {
         inner.set_length_text(length_text);
         Self {
             inner: Arc::new(Mutex::new(inner)),
+            revision: Arc::new(AtomicU64::new(0)),
             live_objects: Vec::new(),
             live_signals: Vec::new(),
         }
@@ -706,26 +709,42 @@ impl PyRoad {
 
     fn sync_live(&self, py: Python<'_>) -> PyResult<()> {
         let mut road = lock_mutex(&self.inner)?;
+        let mut changed = false;
         for (index, value) in &self.live_objects {
             let kind = road_object_kind_from_any(value.bind(py))?;
             let slot = road.objects_mut().get_mut(*index).ok_or_else(|| {
                 PyRuntimeError::new_err("OpenDRIVE road object backing index is no longer valid")
             })?;
-            *slot = kind;
+            if *slot != kind {
+                *slot = kind;
+                changed = true;
+            }
         }
         for (index, value) in &self.live_signals {
             let kind = road_signal_kind_from_any(value.bind(py))?;
             let slot = road.signals_mut().get_mut(*index).ok_or_else(|| {
                 PyRuntimeError::new_err("OpenDRIVE road signal backing index is no longer valid")
             })?;
-            *slot = kind;
+            if *slot != kind {
+                *slot = kind;
+                changed = true;
+            }
+        }
+        if changed {
+            self.revision.fetch_add(1, Ordering::Relaxed);
         }
         Ok(())
     }
 
     fn with_mut<R>(&self, operation: impl FnOnce(&mut Road) -> PyResult<R>) -> PyResult<R> {
         let mut guard = lock_mutex(&self.inner)?;
-        operation(&mut guard)
+        let result = operation(&mut guard);
+        self.revision.fetch_add(1, Ordering::Relaxed);
+        result
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Relaxed)
     }
 }
 
@@ -1193,9 +1212,23 @@ pub(crate) struct PyOpenDrive {
     base: XodrBase,
     warnings: Vec<String>,
     adjuster_factories: Option<Py<PyList>>,
+    state_revision: u64,
+    snapshot_cache: Mutex<Option<CachedOpenDrive>>,
+}
+
+#[derive(Debug)]
+struct CachedOpenDrive {
+    state_revision: u64,
+    roads: Vec<(usize, u64)>,
+    core: OpenDrive,
 }
 
 impl PyOpenDrive {
+    fn mark_structure_changed(&mut self) {
+        self.state_revision = self.state_revision.wrapping_add(1);
+        self.adjuster_factories = None;
+    }
+
     fn push_junction(&mut self, junction: Junction) -> PyResult<()> {
         if self
             .junctions
@@ -1211,7 +1244,18 @@ impl PyOpenDrive {
         Ok(())
     }
 
-    fn snapshot(&self, py: Python<'_>) -> PyResult<OpenDrive> {
+    fn road_fingerprint(&self, py: Python<'_>) -> PyResult<Vec<(usize, u64)>> {
+        let mut fingerprint = Vec::new();
+        for (_, value) in self.roads.bind(py).iter() {
+            let road = value
+                .extract::<PyRef<'_, PyRoad>>()
+                .map_err(|_| PyTypeError::new_err("roads values must be Road instances"))?;
+            fingerprint.push((value.as_ptr() as usize, road.revision()));
+        }
+        Ok(fingerprint)
+    }
+
+    fn build_snapshot(&self, py: Python<'_>) -> PyResult<(Vec<(usize, u64)>, OpenDrive)> {
         let mut core = OpenDrive::new(
             self.name.clone(),
             self.header.rev_major().to_owned(),
@@ -1220,17 +1264,49 @@ impl PyOpenDrive {
         );
         *core.header_mut() = self.header.clone();
         *core.base_mut() = self.base.clone();
+        let mut fingerprint = Vec::new();
         for (_, value) in self.roads.bind(py).iter() {
             let road = value
                 .extract::<PyRef<'_, PyRoad>>()
                 .map_err(|_| PyTypeError::new_err("roads values must be Road instances"))?;
-            let road = road.snapshot(py)?;
-            py_error(core.add_road(road))?;
+            let road_snapshot = road.snapshot(py)?;
+            fingerprint.push((value.as_ptr() as usize, road.revision()));
+            py_error(core.add_road(road_snapshot))?;
         }
         for junction in &self.junctions {
             py_error(core.add_junction(junction.clone()))?;
         }
-        Ok(core)
+        Ok((fingerprint, core))
+    }
+
+    fn snapshot(&self, py: Python<'_>) -> PyResult<OpenDrive> {
+        Ok(self.build_snapshot(py)?.1)
+    }
+
+    fn with_cached_snapshot<R>(
+        &self,
+        py: Python<'_>,
+        operation: impl FnOnce(&OpenDrive) -> PyResult<R>,
+    ) -> PyResult<R> {
+        let fingerprint = self.road_fingerprint(py)?;
+        let mut cache = lock_mutex(&self.snapshot_cache)?;
+        let current = cache.as_ref().is_some_and(|cached| {
+            cached.state_revision == self.state_revision && cached.roads == fingerprint
+        });
+        if !current {
+            let (roads, core) = self.build_snapshot(py)?;
+            *cache = Some(CachedOpenDrive {
+                state_revision: self.state_revision,
+                roads,
+                core,
+            });
+        }
+        let Some(cached) = cache.as_ref() else {
+            return Err(PyRuntimeError::new_err(
+                "OpenDRIVE snapshot cache was not populated",
+            ));
+        };
+        operation(&cached.core)
     }
 
     fn sync_roads(&self, py: Python<'_>, core: &OpenDrive) -> PyResult<()> {
@@ -1241,6 +1317,7 @@ impl PyOpenDrive {
             let id = lock_mutex(&road.inner)?.id();
             if let Some(updated) = core.road(id) {
                 *lock_mutex(&road.inner)? = updated.clone();
+                road.revision.fetch_add(1, Ordering::Relaxed);
             }
         }
         Ok(())
@@ -1272,6 +1349,8 @@ impl PyOpenDrive {
             base: XodrBase::new(),
             warnings: Vec::new(),
             adjuster_factories: None,
+            state_revision: 0,
+            snapshot_cache: Mutex::new(None),
         }
     }
 
@@ -1288,7 +1367,7 @@ impl PyOpenDrive {
     #[setter]
     fn set_roads(&mut self, value: &Bound<'_, PyDict>) {
         self.roads = value.clone().unbind();
-        self.adjuster_factories = None;
+        self.mark_structure_changed();
     }
 
     #[getter]
@@ -1318,7 +1397,7 @@ impl PyOpenDrive {
             )));
         }
         dict.bind(slf.py()).set_item(key, road.clone())?;
-        slf.borrow_mut().adjuster_factories = None;
+        slf.borrow_mut().mark_structure_changed();
         Ok(slf.clone())
     }
 
@@ -1333,7 +1412,7 @@ impl PyOpenDrive {
             .clone();
         let mut this = slf.borrow_mut();
         this.push_junction(junction)?;
-        this.adjuster_factories = None;
+        this.mark_structure_changed();
         Ok(slf.clone())
     }
 
@@ -1344,7 +1423,7 @@ impl PyOpenDrive {
         if let Ok(creator) = creator.extract::<PyRef<'_, PyDirectJunctionCreator>>() {
             let mut this = slf.borrow_mut();
             this.push_junction(creator.inner.junction().clone())?;
-            this.adjuster_factories = None;
+            this.mark_structure_changed();
             return Ok(slf.clone());
         }
         if let Ok(mut creator) = creator.extract::<PyRefMut<'_, PyCommonJunctionCreator>>() {
@@ -1364,7 +1443,7 @@ impl PyOpenDrive {
                 dict.bind(slf.py()).set_item(key, pyroad)?;
             }
             slf.borrow_mut().push_junction(junction)?;
-            slf.borrow_mut().adjuster_factories = None;
+            slf.borrow_mut().mark_structure_changed();
             return Ok(slf.clone());
         }
         Err(PyTypeError::new_err(
@@ -1416,8 +1495,8 @@ impl PyOpenDrive {
     }
 
     fn get_element<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let core = self.snapshot(py)?;
-        xml_element_to_py(py, &py_error(core.to_element())?)
+        let element = self.with_cached_snapshot(py, |core| py_error(core.to_element()))?;
+        xml_element_to_py(py, &element)
     }
 
     #[pyo3(signature = (filename, prettyprint=true))]
@@ -1428,8 +1507,9 @@ impl PyOpenDrive {
         prettyprint: bool,
     ) -> PyResult<()> {
         let filename = crate::xodr_common::path_from_any(filename)?;
-        let core = self.snapshot(py)?;
-        write_xml_element(&py_error(core.to_element())?, &filename, prettyprint)
+        self.with_cached_snapshot(py, |core| {
+            write_xml_element(&py_error(core.to_element())?, &filename, prettyprint)
+        })
     }
 
     fn __eq__(&self, other: &Bound<'_, PyAny>) -> PyResult<bool> {

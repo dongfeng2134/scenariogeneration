@@ -15,6 +15,10 @@ odr.adjust_roads_and_lanes()
 odr.write_xml("demo.xodr")
 ```
 
+`write_xml()` defaults to `prettyprint=True` and writes four-space indented XML
+with an XML declaration so generated files remain readable. Pass
+`prettyprint=False` only when compact output is explicitly wanted.
+
 Use `scenariogeneration.xosc` for scenario objects and
 `scenariogeneration.ScenarioGenerator` for parametric generation.
 The repository's `examples/` directory contains working examples for

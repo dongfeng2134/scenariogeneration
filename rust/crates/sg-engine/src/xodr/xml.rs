@@ -1,5 +1,5 @@
 use quick_xml::Writer;
-use quick_xml::events::{BytesEnd, BytesStart, BytesText, Event};
+use quick_xml::events::{BytesCData, BytesEnd, BytesStart, BytesText, Event};
 
 use crate::error::Error;
 
@@ -80,8 +80,8 @@ impl XmlElement {
                 "{encoding} is not a valid encoding option."
             )));
         }
-        let mut writer = Writer::new_with_indent(Vec::new(), ' ', 4);
-        self.write_to(&mut writer)?;
+        let mut writer = Writer::new_with_indent(Vec::new(), b' ', 4);
+        self.write_to_formatted(&mut writer)?;
         let body = String::from_utf8(writer.into_inner())
             .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))?;
         Ok(format!(
@@ -139,6 +139,46 @@ impl XmlElement {
         }
         for child in &self.children {
             child.write_to(writer)?;
+        }
+        writer
+            .write_event(Event::End(BytesEnd::new(self.name.as_str())))
+            .map_err(|error| Error::xml(format!("failed to close {}: {error}", self.name)))
+    }
+
+    pub(crate) fn write_to_formatted(&self, writer: &mut Writer<Vec<u8>>) -> Result<(), Error> {
+        let mut start = BytesStart::new(self.name.as_str());
+        for (name, value) in &self.attributes {
+            start.push_attribute((name.as_str(), value.as_str()));
+        }
+        if self.children.is_empty() && self.text.is_none() {
+            writer
+                .write_event(Event::Empty(start))
+                .map_err(|error| Error::xml(format!("failed to write {}: {error}", self.name)))?;
+            return Ok(());
+        }
+        writer
+            .write_event(Event::Start(start))
+            .map_err(|error| Error::xml(format!("failed to write {}: {error}", self.name)))?;
+        if let Some(text) = &self.text {
+            if let Some(cdata) = text
+                .strip_prefix("<![CDATA[")
+                .and_then(|value| value.strip_suffix("]]>"))
+            {
+                writer
+                    .write_event(Event::CData(BytesCData::new(cdata)))
+                    .map_err(|error| {
+                        Error::xml(format!("failed to write CDATA in {}: {error}", self.name))
+                    })?;
+            } else {
+                writer
+                    .write_event(Event::Text(BytesText::new(text)))
+                    .map_err(|error| {
+                        Error::xml(format!("failed to write text in {}: {error}", self.name))
+                    })?;
+            }
+        }
+        for child in &self.children {
+            child.write_to_formatted(writer)?;
         }
         writer
             .write_event(Event::End(BytesEnd::new(self.name.as_str())))

@@ -12,6 +12,7 @@ use super::pedestrian::Pedestrian;
 use super::properties::Properties;
 use super::vehicle::Vehicle;
 use super::version::OpenScenarioVersion;
+use super::xml::{append_rendered, render_node};
 
 fn find_child<'a, 'input>(
     node: roxmltree::Node<'a, 'input>,
@@ -20,34 +21,6 @@ fn find_child<'a, 'input>(
     node.children()
         .find(|child| child.is_element() && child.has_tag_name(tag))
         .ok_or_else(|| Error::missing_field(tag, node.tag_name().name()))
-}
-
-fn append_rendered(writer: &mut Writer<Vec<u8>>, xml: &str) -> Result<(), Error> {
-    let document = roxmltree::Document::parse(xml)
-        .map_err(|error| Error::xml(format!("failed to parse generated XML: {error}")))?;
-    append_node(writer, document.root_element())
-}
-
-fn append_node(writer: &mut Writer<Vec<u8>>, node: roxmltree::Node<'_, '_>) -> Result<(), Error> {
-    let mut start = BytesStart::new(node.tag_name().name());
-    for attribute in node.attributes() {
-        start.push_attribute((attribute.name(), attribute.value()));
-    }
-    if node.children().any(|child| child.is_element()) {
-        writer
-            .write_event(Event::Start(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))?;
-        for child in node.children().filter(roxmltree::Node::is_element) {
-            append_node(writer, child)?;
-        }
-        writer
-            .write_event(Event::End(BytesEnd::new(node.tag_name().name())))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    } else {
-        writer
-            .write_event(Event::Empty(start))
-            .map_err(|error| Error::xml(format!("failed to append XML: {error}")))
-    }
 }
 
 fn finish(
@@ -481,22 +454,14 @@ impl TrafficDistribution {
                 })?;
             let entity = find_child(entry, "EntityDistribution")?;
             let entity_distribution = {
-                let mut writer = Writer::new(Vec::new());
-                append_node(&mut writer, entity)?;
-                let xml = String::from_utf8(writer.into_inner()).map_err(|error| {
-                    Error::xml(format!("serialized XML is not valid UTF-8: {error}"))
-                })?;
+                let xml = render_node(entity)?;
                 EntityDistribution::parse_xml(&xml, version)?
             };
             let properties = entry
                 .children()
                 .find(|child| child.is_element() && child.has_tag_name("Properties"))
                 .map(|node| {
-                    let mut writer = Writer::new(Vec::new());
-                    append_node(&mut writer, node)?;
-                    let xml = String::from_utf8(writer.into_inner()).map_err(|error| {
-                        Error::xml(format!("serialized XML is not valid UTF-8: {error}"))
-                    })?;
+                    let xml = render_node(node)?;
                     Properties::parse_xml(&xml)
                 })
                 .transpose()?;

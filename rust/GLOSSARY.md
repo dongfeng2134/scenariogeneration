@@ -22,6 +22,13 @@
 - **Pure-native wheel**: A maturin wheel containing only the compiled
   `scenariogeneration` extension and metadata, with no `.py` implementation
   files.
+- **Pretty write contract**: The default `write_xml(prettyprint=True)`
+  behavior: an XML declaration followed by four-space indented elements.
+  Internal fast paths must preserve it; compact XML requires an explicit
+  `prettyprint=False`.
+- **OpenDRIVE snapshot cache**: The Python adapter cache keyed by road object
+  identity and revision. It avoids rebuilding an unchanged network graph on
+  every `get_element()` or `write_xml()` call.
 
 ## Standards and engine terms
 

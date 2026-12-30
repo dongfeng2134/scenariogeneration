@@ -33,7 +33,7 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | --- | --- |
 | Rust formatting (`cargo fmt --all -- --check`) | passed on all four targets |
 | Rust Clippy (`--workspace --all-targets -- -D warnings`) | passed on all four targets |
-| `cargo test --manifest-path rust/Cargo.toml --workspace` | 188 passed on all four targets |
+| `cargo test --manifest-path rust/Cargo.toml --workspace` | 189 passed on all four targets |
 | `cargo package -p sg-engine --allow-dirty --offline` | passed without the Python tree |
 | Python compatibility suite (`run_upstream_pytest.py`) | 1918 passed on all four targets |
 | Native Python smoke (`smoke.py`) | passed |
@@ -43,10 +43,27 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
 | isolated wheel import outside repository | passed on all four targets |
 | Agent Skill content and reference links | present, mutually consistent, and exercised with CLI scenarios |
+| OpenDRIVE/XOSC regression benchmark | `cargo bench -p sg-engine --bench performance` reports the optimized hot paths |
+| Pretty XML write contract | direct OpenDRIVE writer and Python `write_xml()` smoke assert declaration, indentation, and CDATA |
 
 Python reports 68 expected upstream deprecation/roadmark warnings in a normal
-single-process run. The ARM64 xdist run reports 112 because each parallel
-worker emits the same expected warning set; there are no failures.
+single-process run, and the final Kiri ARM64 run used one worker because the
+upstream suite mutates the process-global `VersionBase` (`1918 passed`, 68
+warnings); there are no failures.
+
+## Performance verification
+
+On Windows x86_64 release builds, the indexed OpenDRIVE adjustment path reduced
+a 200-road build/adjust/serialize run from the pre-optimization baseline of
+about 153ms to about 17ms. The 200-road adjustment stage itself went from about
+141ms to about 6ms. The lightweight regression command is:
+
+```powershell
+cargo bench --manifest-path rust/Cargo.toml -p sg-engine --bench performance
+```
+
+This benchmark is intentionally dependency-free and reports phase timings for
+10/100/200-road OpenDRIVE networks plus minimal XOSC serialize/parse timings.
 
 ## Artifacts produced during verification
 
@@ -74,7 +91,7 @@ worker emits the same expected warning set; there are no failures.
    cargo test --manifest-path rust/Cargo.toml --workspace
    ```
 
-   Expected: formatting and Clippy succeed; 188 workspace tests pass.
+   Expected: formatting and Clippy succeed; 189 workspace tests pass.
 
 2. Verify the CLI and the three exit-code classes:
 
@@ -120,9 +137,14 @@ worker emits the same expected warning set; there are no failures.
    uv run --isolated --no-project --python 3.12 --with pytest `
      --with-requirements requirements.txt `
      python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+   uv run --isolated --no-project --python 3.12 `
+     --with-requirements requirements.txt `
+     python rust/bindings/sg-python/tests/smoke.py
    ```
 
-   Expected: `1918 passed` (with the known 68 upstream warnings).
+   Expected: `1918 passed` (with the known 68 upstream warnings) and the native
+   smoke passes. The smoke also writes an OpenDRIVE file through `write_xml()`
+   and asserts that it remains declaration-bearing, four-space indented XML.
 
 6. Build and inspect the pure-native wheel:
 

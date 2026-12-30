@@ -1,8 +1,5 @@
 use std::cell::RefCell;
 
-use xsd_schema::validation::{
-    CollectingValidationSink, SchemaValidator, SchemaValidity, ValidationFlags, drive_quick_xml,
-};
 use xsd_schema::{SchemaError, SchemaLoader, SchemaResult, SchemaSet, SchemaSetBuilder};
 
 use crate::error::Error;
@@ -115,7 +112,7 @@ pub fn validate_schema_xml(xml: &str) -> Result<bool, Error> {
             )));
         }
     };
-    let validation_xml = crate::format::validation_copy(xml)?;
+    let validation_xml = crate::format::validation_copy(xml, &document)?;
     slot.with(|cell| {
         let mut cell = cell.borrow_mut();
         let cached = cell.get_or_insert_with(|| match minor {
@@ -123,23 +120,10 @@ pub fn validate_schema_xml(xml: &str) -> Result<bool, Error> {
             _ => compile_schema(OPENDRIVE_1_9_CORE, "OpenDRIVE_Core.xsd"),
         });
         match cached {
-            Ok(schema) => validate_instance(schema, &validation_xml),
+            Ok(schema) => crate::validation::validate_instance(schema, &validation_xml),
             Err(message) => Err(Error::validation(format!(
                 "could not compile OpenDRIVE 1.{minor} schema: {message}"
             ))),
         }
     })
-}
-
-fn validate_instance(schema: &SchemaSet, xml: &str) -> Result<bool, Error> {
-    let validator = SchemaValidator::new(schema, ValidationFlags::default());
-    let (mut errors, mut warnings) = (Vec::new(), Vec::new());
-    let mut runtime = validator.start_run(CollectingValidationSink {
-        errors: &mut errors,
-        warnings: &mut warnings,
-    });
-    let outcome = drive_quick_xml(xml.as_bytes(), &mut runtime, schema)
-        .map_err(|error| Error::xml(format!("failed to validate XML: {error}")))?;
-    drop(runtime);
-    Ok(errors.is_empty() && outcome.root_validity == Some(SchemaValidity::Valid))
 }

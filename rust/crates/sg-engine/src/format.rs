@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 
@@ -5,6 +6,7 @@ use quick_xml::Writer;
 use quick_xml::events::{BytesCData, BytesEnd, BytesStart, BytesText, Event};
 
 use crate::error::Error;
+use crate::xodr::XmlElement;
 
 /// Render a compact XML document with an optional declaration.
 pub fn compact_xml(xml: &str, declaration: bool) -> Result<String, Error> {
@@ -28,6 +30,36 @@ pub fn write_xml(
     } else {
         compact_xml(xml, declaration)?
     };
+    write_rendered(filename, rendered)
+}
+
+/// Write an OpenDRIVE XML tree directly, preserving the Python-facing
+/// pretty-print format when requested.
+pub fn write_xml_element(
+    element: &XmlElement,
+    filename: impl AsRef<Path>,
+    pretty: bool,
+) -> Result<(), Error> {
+    write_rendered(filename, render_xml_element(element, pretty)?)
+}
+
+fn render_xml_element(element: &XmlElement, pretty: bool) -> Result<String, Error> {
+    if pretty {
+        let mut writer = Writer::new_with_indent(Vec::new(), b' ', 4);
+        element.write_to_formatted(&mut writer)?;
+        let body = String::from_utf8(writer.into_inner())
+            .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))?;
+        Ok(format!("<?xml version='1.0' encoding='utf-8'?>\n{body}\n"))
+    } else {
+        let mut writer = Writer::new(Vec::new());
+        element.write_to_formatted(&mut writer)?;
+        let body = String::from_utf8(writer.into_inner())
+            .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))?;
+        Ok(format!("<?xml version='1.0' encoding='utf-8'?>\n{body}"))
+    }
+}
+
+fn write_rendered(filename: impl AsRef<Path>, rendered: String) -> Result<(), Error> {
     let filename = filename.as_ref();
     if let Some(parent) = filename.parent()
         && !parent.as_os_str().is_empty()
@@ -58,12 +90,22 @@ fn render_xml(xml: &str, pretty: bool, declaration: bool) -> Result<String, Erro
     }
 }
 
-pub(crate) fn validation_copy(xml: &str) -> Result<String, Error> {
-    let document = roxmltree::Document::parse(xml)
-        .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
+pub(crate) fn validation_copy<'a>(
+    xml: &'a str,
+    document: &roxmltree::Document<'_>,
+) -> Result<Cow<'a, str>, Error> {
+    let has_schema_location = document.descendants().any(|node| {
+        node.attributes().any(|attribute| {
+            attribute.name() == "schemaLocation" || attribute.name() == "noNamespaceSchemaLocation"
+        })
+    });
+    if !has_schema_location {
+        return Ok(Cow::Borrowed(xml));
+    }
     let mut writer = Writer::new(Vec::new());
     append_validation_node(&mut writer, document.root_element())?;
     String::from_utf8(writer.into_inner())
+        .map(Cow::Owned)
         .map_err(|error| Error::xml(format!("serialized XML is not valid UTF-8: {error}")))
 }
 
@@ -224,5 +266,32 @@ mod tests {
         .unwrap();
         assert!(output.starts_with("<?xml version='1.0' encoding='utf-8'?>\n"));
         assert!(output.contains("<![CDATA[+proj=utm +zone=32]]>"));
+    }
+
+    #[test]
+    fn direct_open_drive_writer_preserves_formatted_output() {
+        let element = XmlElement::new("OpenDRIVE")
+            .attr("version", "1.9")
+            .child(XmlElement::new("header").attr("name", "demo"))
+            .child(
+                XmlElement::new("road")
+                    .attr("id", "1")
+                    .child(XmlElement::new("link")),
+            );
+        let compact = element.to_xml().unwrap();
+        let expected = pretty_xml(&compact, true).unwrap();
+        let rendered = render_xml_element(&element, true).unwrap();
+        assert_eq!(rendered, expected);
+        assert!(rendered.contains("\n    <header name=\"demo\""));
+        assert!(rendered.contains("\n    <road id=\"1\">\n        <link"));
+        assert!(rendered.ends_with("</OpenDRIVE>\n"));
+        assert_eq!(
+            render_xml_element(&element, false).unwrap(),
+            format!("<?xml version='1.0' encoding='utf-8'?>\n{compact}")
+        );
+
+        let geo_reference = XmlElement::new("geoReference").text("<![CDATA[+proj=utm +zone=32]]>");
+        let geo_xml = render_xml_element(&geo_reference, true).unwrap();
+        assert!(geo_xml.contains("<![CDATA[+proj=utm +zone=32]]>"));
     }
 }
