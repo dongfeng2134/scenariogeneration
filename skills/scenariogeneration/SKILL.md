@@ -49,14 +49,27 @@ $SCG format input.xosc --in-place
 $SCG validate input.xosc --kind xosc --json
 ```
 
+For more than one file, validate them in a single process:
+
+```powershell
+$SCG validate-many road.xodr scenario.xosc --json
+```
+
+Agents and CI should batch file validation with `validate-many` instead of
+spawning `validate` in a loop. The batch JSON is an array whose items contain
+the normal validation fields plus per-file `exit_code`; the overall process
+exit code is the highest item code. Use single-file `validate` for one input
+or stdin.
+
 Exit codes are deterministic:
 
-- `0`: valid, formatted, or command succeeded;
-- `1`: schema-invalid input or `--check` found formatting differences;
-- `2`: I/O, usage, or XML/engine error.
+- `0`: all selected inputs are valid, formatted, or the command succeeded;
+- `1`: any input is schema-invalid/version-invalid or `--check` found
+  formatting differences;
+- `2`: any I/O, XML parse, usage, or fatal engine error occurred.
 
 For scripts and agents, prefer `--json` where supported and branch on the
-exit code plus the `valid` field. Read
+exit code plus the `valid` field (or each batch item's `exit_code`). Read
 [references/cli.md](references/cli.md) when exact arguments, JSON fields, or
 stdin behavior matter.
 

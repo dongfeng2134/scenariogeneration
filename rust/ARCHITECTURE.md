@@ -44,6 +44,8 @@ adapter.
 
 - `sg_engine::xosc::validate_schema_xml`
 - `sg_engine::xodr::validate_schema_xml`
+- `sg_engine::inspect_xml_header` / `sg_engine::validate_xml_header` for
+  callers that need metadata and validation from one header scan
 
 The official schema files are checked into
 `rust/crates/sg-engine/schemas/` and compiled into the crate with
@@ -60,9 +62,10 @@ work inside the engine:
   adjustment pass and checks pose warnings only for actual road links.
 - XOSC fragments append already rendered child XML directly instead of parsing
   generated child XML back into a second tree.
-- XSD validation parses the input document once for root/version metadata,
+- XSD validation inspects root/version metadata in one streaming XML pass,
+  feeds the in-memory document directly to `xsd-schema`'s byte driver, and
   creates a schema-sanitized copy only when a `schemaLocation` attribute is
-  present, and shares validator execution between XOSC and OpenDRIVE.
+  present. Normal validation no longer builds a `roxmltree` DOM first.
 - Python OpenDRIVE snapshots are cached and invalidated by road revisions;
   `write_xml()` writes the OpenDRIVE element tree directly to a four-space
   pretty XML file.
@@ -111,6 +114,9 @@ shell-capable agents. Its bounded command set covers deterministic file work:
 
 - `validate`: embedded XSD validation for OpenSCENARIO and OpenDRIVE, with
   automatic kind detection, explicit `--kind`, optional `--json`, and stdin;
+- `validate-many`: validate multiple file paths in one process, reusing the
+  compiled schema cache and reporting one JSON object (with `exit_code`) per
+  input;
 - `inspect`: structural summary of root, version, revision, size, and
   top-level element counts;
 - `format`: four-space pretty or compact XML output, stdout/file/in-place
@@ -121,9 +127,9 @@ shell-capable agents. Its bounded command set covers deterministic file work:
 
 Exit codes are part of the CLI contract: `0` for success, `1` for a schema
 invalid document or formatting check mismatch, and `2` for I/O, usage, XML
-parse, or engine failures. Complex scenario and road-network authoring stays
-in the Rust, Python, and C/C++ APIs rather than becoming a brittle CLI
-configuration DSL.
+parse, or fatal engine failures. `validate-many` returns the highest per-file
+code. Complex scenario and road-network authoring stays in the Rust, Python,
+and C/C++ APIs rather than becoming a brittle CLI configuration DSL.
 
 ### Agent Skill and MCP boundary
 

@@ -10,7 +10,7 @@ on four targets:
 | Windows x86_64 | Native Windows | Rust 1.100.1, Clang 19.1.3, uv 0.11.16 | CPython 3.12 |
 | WSL Linux x86_64 | WSL Ubuntu 22.04.5 LTS | Rust 1.99.1, GCC/G++ 11.4.0 | CPython 3.12 |
 | macOS arm64 | macOS 27.0.1 on Apple silicon | Rust 1.100.1, Apple Clang 21.0.0, uv 0.11.16 | CPython 3.12 |
-| Linux ARM64 | Kiri Ubuntu 22.04.5 aarch64 via QEMU binfmt | Rust 1.101.0, GCC/G++ 11.4.0 | CPython 3.12 |
+| Linux ARM64 | Kiri Debian 12 (bookworm) aarch64 via QEMU binfmt | Rust 1.101.0, GCC/G++ 12.2.0, uv 0.14.0 | CPython 3.12.16 |
 
 Kiri was selected because the user explicitly requested Linux ARM64
 verification; OrbStack was not required for the accepted result.
@@ -21,10 +21,10 @@ verification; OrbStack was not required for the accepted result.
 | --- | --- | --- | --- | --- |
 | `cargo fmt --all -- --check` | pass | pass | pass | pass |
 | Clippy, all targets, warnings denied | pass | pass | pass | pass |
-| `cargo test --workspace` | 189 passed | 189 passed | 189 passed | 189 passed |
+| `cargo test --workspace` | 192 passed | 192 passed | 192 passed | 192 passed |
 | C and C++ ABI smoke | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 |
 | Python compatibility suite | 1918 passed | 1918 passed | 1918 passed | 1918 passed |
-| CLI integration tests | 5 passed | 5 passed | 5 passed | 5 passed |
+| CLI integration tests | 6 passed | 6 passed | 6 passed | 6 passed |
 | CLI command smoke | pass | pass | pass | pass |
 | wheel tag | `win_amd64` | `manylinux_2_35_x86_64` | `macosx_11_0_arm64` | `manylinux_2_35_aarch64` |
 | wheel contents | 7 entries, 0 `.py`, 1 `.pyd` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` |
@@ -48,6 +48,7 @@ Each target built `scenariogeneration` and exercised:
 scenariogeneration version --json
 scenariogeneration xodr straight-road ... --output <file>
 scenariogeneration validate <file> --kind xodr --json
+scenariogeneration validate-many <file> <file> --kind xodr --json
 scenariogeneration inspect <file> --json
 scenariogeneration format <file> --check
 ```
@@ -58,6 +59,8 @@ already stable under `format --check`. The CLI test suite also verifies:
 
 - schema-invalid XML exits `1`;
 - malformed XML exits `2`;
+- `validate-many` returns one array with per-file `exit_code` and the highest
+  overall exit code;
 - `format --check` detects a mismatch and `--in-place` makes it stable;
 - `version --json` publishes supported standards and commands.
 
@@ -85,8 +88,8 @@ uv run --isolated --no-project --python 3.12 --with maturin \
 
 On WSL, run the same commands inside the Ubuntu distribution. On macOS, run
 them in an arm64 terminal. For Kiri ARM64, register ARM64 binfmt support once,
-start a disposable Ubuntu 22.04 aarch64 container, copy the repository into
-it, and run the same commands inside the container. The verification container
+start a disposable Debian 12 aarch64 container, copy the repository into it,
+and run the same commands inside the container. The verification container
 used for this record was removed after verification and is not part of the
 product.
 
@@ -98,8 +101,11 @@ The optimization pass was verified on the same matrix. The OpenDRIVE fast path
 uses indexed road adjacency, XOSC fragments no longer parse rendered children,
 validation avoids unnecessary sanitization copies, Python snapshots are
 revision-cached, and `write_xml(prettyprint=True)` is covered by a native
-four-space-formatting and CDATA smoke. `cargo bench -p sg-engine --bench
-performance` is the lightweight regression command.
+four-space-formatting and CDATA smoke. CLI validation shares one streaming
+header pass with the engine, feeds the validator from memory, and adds
+`validate-many` to amortize process startup and the compiled schema cache.
+`cargo bench -p sg-engine --bench performance` is the lightweight regression
+command.
 
 ## Release boundary
 

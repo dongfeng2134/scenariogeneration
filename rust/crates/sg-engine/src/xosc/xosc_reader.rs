@@ -164,22 +164,18 @@ pub fn read_parameter_declarations(
 /// Validate that an XML document is structurally compatible with the
 /// supported OpenSCENARIO versions.
 pub fn validate_schema_xml(xml: &str) -> Result<bool, Error> {
-    let document = roxmltree::Document::parse(xml)
-        .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
-    let root = document.root_element();
-    if !root.has_tag_name("OpenSCENARIO") {
+    let header = crate::validation::inspect_xml_header(xml)?;
+    validate_schema_xml_with_header(xml, &header)
+}
+
+pub(crate) fn validate_schema_xml_with_header(
+    xml: &str,
+    header: &crate::validation::XmlHeader,
+) -> Result<bool, Error> {
+    if header.root() != "OpenSCENARIO" {
         return Ok(false);
     }
-    let Some(header) = root
-        .children()
-        .find(|child| child.is_element() && child.has_tag_name("FileHeader"))
-    else {
-        return Ok(false);
-    };
-    let Some(major) = header.attribute("revMajor") else {
-        return Ok(false);
-    };
-    let Some(minor) = header.attribute("revMinor") else {
+    let Some((major, minor)) = header.revision() else {
         return Ok(false);
     };
     if major != "1" || !matches!(minor, "0" | "1" | "2" | "3" | "4") {
@@ -187,7 +183,7 @@ pub fn validate_schema_xml(xml: &str) -> Result<bool, Error> {
             "OpenSCENARIO version {major}.{minor} does not exist in the schema files provided."
         )));
     }
-    let validation_xml = crate::format::validation_copy(xml, &document)?;
+    let validation_xml = crate::validation::validation_xml(xml, header)?;
     validate_with_version(minor, &validation_xml)
 }
 

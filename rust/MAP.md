@@ -36,7 +36,7 @@ entry points.
 | Stable C ABI and C++ wrapper | done | `rust/bindings/sg-ffi/` |
 | PyO3 drop-in module and Python compatibility surface | done | `rust/bindings/sg-python/` |
 | Pure-native maturin wheel | done | `pyproject.toml`, `rust/bindings/sg-python/Cargo.toml` |
-| CLI validation, inspection, formatting, authoring, and JSON output | done | `rust/crates/sg-cli/` |
+| CLI validation, batch validation, inspection, formatting, authoring, and JSON output | done | `rust/crates/sg-cli/` |
 | Agent Skill with progressive CLI/library references and eval prompts | done | `skills/scenariogeneration/` |
 | OpenDRIVE adjustment, XOSC XML, validation, and Python snapshot fast paths | done | `rust/crates/sg-engine/src/`, `rust/bindings/sg-python/src/` |
 | Lightweight Rust performance regression benchmark | done | `rust/crates/sg-engine/benches/performance.rs` |
@@ -47,27 +47,30 @@ entry points.
 
 - `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`: passed.
 - `cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`: passed.
-- `cargo test --manifest-path rust/Cargo.toml --workspace`: 189 tests passed
-  on Windows x86_64, WSL Ubuntu 22.04 x86_64, macOS arm64, and Kiri Ubuntu
-  22.04 ARM64.
+- `cargo test --manifest-path rust/Cargo.toml --workspace`: 192 tests passed
+  on Windows x86_64, WSL Ubuntu 22.04 x86_64, macOS arm64, and Kiri Debian
+  12 ARM64.
 - `cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline`:
   packaged and verified without the Python source tree.
 - Upstream Python compatibility suite: 1918 passed, 68 expected upstream
-  warnings on all four targets. Kiri ARM64 used one worker after the final
+  warnings on all four targets. Kiri ARM64 used one pytest worker after the final
   native-extension run because the upstream suite mutates the process-global
   `VersionBase`.
 - Native Python smoke: passed.
 - C/C++ header syntax checks and runtime smoke executables: exit 0 on all four
   targets.
-- CLI integration tests: 5 passed on all four targets; `version`,
-  `xodr straight-road`, `validate`, `inspect`, and `format --check` smoke
-  passed.
+- CLI integration tests: 6 passed on all four targets; `version`,
+  `xodr straight-road`, `validate`, `validate-many`, `inspect`, and
+  `format --check` smoke passed.
 - maturin wheel inventory on every target: 7 entries, 0 `.py` files, 1 native
   extension (`win_amd64`, `manylinux_2_35_x86_64`,
   `macosx_11_0_arm64`, and `manylinux_2_35_aarch64`).
 - Isolated wheel import outside the repository: passed on all four targets.
 - `cargo bench -p sg-engine --bench performance`: reports the optimized
   OpenDRIVE construction/adjustment/serialization and XOSC hot paths.
+- CLI batch validation (`validate-many`) reuses one process and schema cache;
+  Windows release measurements show 16.5x–34.6x for small XOSC batches and
+  3.2x–5.7x for 316KB XODR batches versus repeated `validate` processes.
 - Dependency graph uses one `quick-xml` and one `roxmltree` version; the
   `write_xml(prettyprint=True)` contract is covered by formatting/CDATA tests
   and Python smoke.

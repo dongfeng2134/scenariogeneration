@@ -159,7 +159,8 @@ CLI lacks.
 
 Decision: Ship the `sg-cli` Rust binary named `scenariogeneration` with
 `validate`, `inspect`, `format`, `xodr straight-road`, and `version`
-subcommands. Provide stable JSON output where useful and exit codes `0`
+subcommands (ADR-012 later adds `validate-many`). Provide stable JSON output
+where useful and exit codes `0`
 (success), `1` (invalid/check mismatch), and `2` (I/O/usage/engine error).
 Place the agent workflow in `skills/scenariogeneration/` with progressive
 references and evaluation prompts. Do not add an MCP server in this change.
@@ -192,3 +193,33 @@ Python file writes avoid redundant XML round trips; repeated Python reads do
 not rebuild unchanged networks. Public standards versions, C ABI v1.4, and
 Python compatibility behavior stay unchanged and continue to be guarded by
 the four-platform test matrix.
+
+## ADR-012: Batch CLI validation and one-pass header inspection
+
+Status: accepted (2026-12-30)
+
+Context: A Windows CLI invocation spends about 0.1 seconds in OS process
+creation before parsing arguments, and each short-lived process must also
+compile the selected embedded XSD into an `xsd-schema` runtime cache. That
+fixed cost dominates a single `validate` run, so internal engine improvements
+cannot make the one-file command dramatically faster. Agents and CI loops that
+launch `validate` once per file pay the full fixed cost on every file.
+Separately, normal validation still used `roxmltree` only to read the root and
+header revision before `xsd-schema` streamed the same document again.
+
+Decision: Keep the single-file `validate` JSON shape and exit codes unchanged,
+but have the CLI and engine share `inspect_xml_header` / `validate_xml_header`
+so root/version metadata is read in one streaming pass. Feed the original
+in-memory XML to `drive_quick_xml_bytes`, retaining the `roxmltree` sanitized
+copy only when a `schemaLocation` attribute may be present. Add
+`validate-many <INPUT>...` to validate multiple paths in one process, reuse
+the process and compiled schema cache, emit per-item `exit_code` in array JSON,
+and return the highest item code as the overall exit code.
+
+Consequences: On Windows release builds, 20 x 316KB OpenDRIVE files dropped
+from about 3.08s of repeated CLI calls to 0.54s (`5.7x`), and 50 small XOSC
+files dropped from about 6.08s to 0.18s (`34.6x`). Single `validate` remains
+bounded by the roughly 0.1s process-creation floor plus schema compilation;
+it is not advertised as a large single-run speedup. The CLI, Agent Skill, and
+docs direct multi-file workflows to `validate-many`, while stdin and one-file
+workflows retain `validate`.

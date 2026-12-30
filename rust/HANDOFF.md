@@ -25,7 +25,7 @@ files and does not fall back to the original package.
 ## Verified results
 
 Final verification covers Windows x86_64, WSL Ubuntu 22.04 x86_64, macOS
-arm64, and Kiri Ubuntu 22.04 because Kiri was explicitly selected to verify
+arm64, and Kiri Debian 12 aarch64 because Kiri was explicitly selected to verify
 Linux ARM64. Tool versions and reproduction commands are recorded in
 [CROSS_PLATFORM.md](CROSS_PLATFORM.md).
 
@@ -33,13 +33,13 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | --- | --- |
 | Rust formatting (`cargo fmt --all -- --check`) | passed on all four targets |
 | Rust Clippy (`--workspace --all-targets -- -D warnings`) | passed on all four targets |
-| `cargo test --manifest-path rust/Cargo.toml --workspace` | 189 passed on all four targets |
+| `cargo test --manifest-path rust/Cargo.toml --workspace` | 192 passed on all four targets |
 | `cargo package -p sg-engine --allow-dirty --offline` | passed without the Python tree |
 | Python compatibility suite (`run_upstream_pytest.py`) | 1918 passed on all four targets |
 | Native Python smoke (`smoke.py`) | passed |
 | C/C++ header syntax and runtime smoke | C=0, C++=0 on all four targets |
-| CLI integration tests | 5 passed on all four targets |
-| CLI command smoke (`version`, generate, validate, inspect, format) | passed on all four targets |
+| CLI integration tests | 6 passed on all four targets |
+| CLI command smoke (`version`, generate, validate, validate-many, inspect, format) | passed on all four targets |
 | maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
 | isolated wheel import outside repository | passed on all four targets |
 | Agent Skill content and reference links | present, mutually consistent, and exercised with CLI scenarios |
@@ -47,11 +47,13 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | Pretty XML write contract | direct OpenDRIVE writer and Python `write_xml()` smoke assert declaration, indentation, and CDATA |
 
 Python reports 68 expected upstream deprecation/roadmark warnings in a normal
-single-process run, and the final Kiri ARM64 run used one worker because the
-upstream suite mutates the process-global `VersionBase` (`1918 passed`, 68
-warnings); there are no failures.
+single-process run, and the final Kiri ARM64 run also used one pytest worker
+because the upstream suite mutates the process-global `VersionBase`
+(`1918 passed`, 68 warnings); there are no failures.
 
 ## Performance verification
+
+### OpenDRIVE adjustment
 
 On Windows x86_64 release builds, the indexed OpenDRIVE adjustment path reduced
 a 200-road build/adjust/serialize run from the pre-optimization baseline of
@@ -64,6 +66,31 @@ cargo bench --manifest-path rust/Cargo.toml -p sg-engine --bench performance
 
 This benchmark is intentionally dependency-free and reports phase timings for
 10/100/200-road OpenDRIVE networks plus minimal XOSC serialize/parse timings.
+
+### CLI validation throughput
+
+On the same Windows x86_64 release host, a minimal Rust process took about
+98ms, CLI `version --json` took about 108ms, and a single 316KB `validate`
+run took about 151ms. Process creation and per-process embedded schema
+compilation therefore dominate a one-file invocation; trimming engine work
+cannot produce a dramatic single-run result. The engine still removed the
+duplicate full `roxmltree` parse by sharing one streaming header scan and
+using `drive_quick_xml_bytes`, while `validate-many` amortizes the fixed
+process cost across files.
+
+Median of 5 Windows release runs using repeated `validate` processes versus
+one `validate-many` process:
+
+| Workload | Repeated `validate` | One `validate-many` | Speedup |
+| --- | ---: | ---: | ---: |
+| 50 x 317-byte XOSC | 6082.72ms | 175.94ms | 34.6x |
+| 20 x 317-byte XOSC | 2403.89ms | 145.40ms | 16.5x |
+| 5 x 316KB XODR | 774.53ms | 239.28ms | 3.2x |
+| 20 x 316KB XODR | 3077.13ms | 537.70ms | 5.7x |
+
+The single-file JSON shape and exit codes are unchanged. `validate-many`
+returns an array with a per-file `exit_code`; its process code is the highest
+item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 
 ## Artifacts produced during verification
 
@@ -91,7 +118,7 @@ This benchmark is intentionally dependency-free and reports phase timings for
    cargo test --manifest-path rust/Cargo.toml --workspace
    ```
 
-   Expected: formatting and Clippy succeed; 189 workspace tests pass.
+   Expected: formatting and Clippy succeed; 192 workspace tests pass.
 
 2. Verify the CLI and the three exit-code classes:
 
@@ -102,12 +129,14 @@ This benchmark is intentionally dependency-free and reports phase timings for
    & $scg xodr straight-road --name demo --id 1 --length 100 `
      --output "$env:TEMP\demo.xodr"
    & $scg validate "$env:TEMP\demo.xodr" --kind xodr --json
+   & $scg validate-many "$env:TEMP\demo.xodr" "$env:TEMP\demo.xodr" --kind xodr --json
    & $scg inspect "$env:TEMP\demo.xodr" --json
    & $scg format "$env:TEMP\demo.xodr" --check
    ```
 
-   Expected: `version` lists the two standards and five commands; the road is
-   generated, reports `"valid": true`, inspects as OpenDRIVE 1.9, and
+   Expected: `version` lists the two standards and six commands; the road is
+   generated and reports `"valid": true`; `validate-many` returns a two-item
+   array with `"exit_code": 0`; the file inspects as OpenDRIVE 1.9 and
    `format --check` exits `0`. Exit `1` means schema-invalid or formatting
    differs; exit `2` means I/O, usage, XML parse, or engine failure.
 

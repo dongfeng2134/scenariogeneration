@@ -48,6 +48,7 @@ fn generates_validates_and_inspects_a_straight_road() {
     assert_eq!(value["kind"], "xodr");
     assert_eq!(value["version"], "1.9");
     assert_eq!(value["valid"], true);
+    assert!(value.get("exit_code").is_none());
 
     let inspected = run(&[
         "inspect",
@@ -104,6 +105,64 @@ fn validation_reports_malformed_xml_with_exit_two() {
 }
 
 #[test]
+fn validate_many_reuses_one_process_and_reports_worst_exit_code() {
+    let valid = temp_path("valid-batch.xodr");
+    let invalid = temp_path("invalid-batch.xosc");
+    let malformed = temp_path("malformed-batch.xosc");
+    let missing = temp_path("missing-batch.xosc");
+    let generated = run(&[
+        "xodr",
+        "straight-road",
+        "--name",
+        "batch",
+        "--id",
+        "1",
+        "--length",
+        "10",
+        "--output",
+        valid.to_str().expect("temp path is UTF-8"),
+    ]);
+    assert!(generated.status.success());
+    fs::write(&invalid, "<OpenSCENARIO><FileHeader/></OpenSCENARIO>")
+        .expect("write invalid batch fixture");
+    fs::write(&malformed, "<OpenSCENARIO><FileHeader></OpenSCENARIO>")
+        .expect("write malformed batch fixture");
+
+    let result = run(&[
+        "validate-many",
+        valid.to_str().expect("temp path is UTF-8"),
+        invalid.to_str().expect("temp path is UTF-8"),
+        malformed.to_str().expect("temp path is UTF-8"),
+        missing.to_str().expect("temp path is UTF-8"),
+        "--json",
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+    let values: serde_json::Value =
+        serde_json::from_slice(&result.stdout).expect("batch validation output is JSON");
+    let reports = values
+        .as_array()
+        .expect("batch validation output is an array");
+    assert_eq!(reports.len(), 4);
+    assert_eq!(reports[0]["valid"], true);
+    assert_eq!(reports[0]["exit_code"], 0);
+    assert_eq!(reports[1]["valid"], false);
+    assert_eq!(reports[1]["exit_code"], 1);
+    assert_eq!(reports[2]["valid"], false);
+    assert_eq!(reports[2]["exit_code"], 2);
+    assert_eq!(reports[3]["valid"], false);
+    assert_eq!(reports[3]["exit_code"], 2);
+    assert!(
+        reports[3]["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("failed to read"))
+    );
+
+    let _ = fs::remove_file(valid);
+    let _ = fs::remove_file(invalid);
+    let _ = fs::remove_file(malformed);
+}
+
+#[test]
 fn format_check_detects_and_rewrites_unformatted_xml() {
     let input = temp_path("unformatted.xml");
     fs::write(&input, "<root><item>value</item></root>").expect("write XML fixture");
@@ -136,6 +195,6 @@ fn version_json_lists_supported_standards_and_commands() {
             .as_array()
             .expect("commands is an array")
             .iter()
-            .any(|command| command == "validate")
+            .any(|command| command == "validate-many")
     );
 }

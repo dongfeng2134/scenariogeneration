@@ -125,6 +125,7 @@ The CLI provides stable commands for local and agent-driven workflows:
 $scg = ".\rust\target\debug\scenariogeneration.exe"
 & $scg inspect input.xodr --json
 & $scg validate input.xodr --kind xodr --json
+& $scg validate-many input.xodr other.xosc --json
 & $scg format input.xodr --check
 & $scg xodr straight-road --name demo --id 1 --length 100 --output demo.xodr
 ```
@@ -136,6 +137,13 @@ ships an Agent Skill at
 uses the CLI for deterministic file work and the Rust/Python/C APIs for
 complex authoring. MCP is deferred because these local workflows do not need
 an additional daemon or transport layer.
+
+For multiple files, `validate-many` validates them in one process and reuses
+the compiled schema cache. Its JSON output is an array with per-file
+`exit_code`; the process exit code is the highest item code. Prefer it over
+starting `validate` once per file in CI or agent loops. Detailed Windows
+measurements are recorded in
+[rust/HANDOFF.md](rust/HANDOFF.md#performance-verification).
 
 ## Usage
 

@@ -117,6 +117,7 @@ pub use variable::Variable;
 pub use variable_declarations::VariableDeclarations;
 pub use vehicle::{Vehicle, VehicleTrailer};
 pub use version::OpenScenarioVersion;
+pub(crate) use xosc_reader::validate_schema_xml_with_header;
 pub use xosc_reader::{
     CatalogLoader, CatalogObject, OpenScenarioDocument, parse_open_scenario, read_catalog,
     read_parameter_declarations, validate_schema_xml,

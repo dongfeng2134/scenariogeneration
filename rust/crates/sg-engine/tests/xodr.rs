@@ -2702,5 +2702,11 @@ fn validates_generated_documents_against_the_embedded_opendrive_schema() {
     open_drive.adjust_startpoints().unwrap();
     let xml = open_drive.to_element().unwrap().to_xml().unwrap();
     assert!(validate_schema_xml(&xml).unwrap());
+    let xml_with_hint = xml.replacen(
+        "<OpenDRIVE",
+        "<OpenDRIVE xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"OpenDRIVE.xsd\"",
+        1,
+    );
+    assert!(validate_schema_xml(&xml_with_hint).unwrap());
     assert!(!validate_schema_xml("<OpenDRIVE/>").unwrap());
 }

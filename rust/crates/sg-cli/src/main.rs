@@ -23,6 +23,8 @@ struct Cli {
 enum Command {
     /// Validate XML against the embedded XSD schemas.
     Validate(ValidateArgs),
+    /// Validate multiple XML files in one process, reusing the schema cache.
+    ValidateMany(ValidateManyArgs),
     /// Print a stable structural summary of an XML document.
     Inspect(InspectArgs),
     /// Pretty-print or compact an XML document.
@@ -47,6 +49,17 @@ enum XmlKind {
 struct ValidateArgs {
     /// XML file, or `-` to read stdin.
     input: String,
+    #[arg(long, value_enum, default_value_t = XmlKind::Auto)]
+    kind: XmlKind,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+struct ValidateManyArgs {
+    /// XML files to validate.
+    #[arg(value_name = "INPUT", required = true)]
+    inputs: Vec<String>,
     #[arg(long, value_enum, default_value_t = XmlKind::Auto)]
     kind: XmlKind,
     #[arg(long)]
@@ -127,6 +140,40 @@ struct XmlInfo {
     top_level: Vec<(String, usize)>,
 }
 
+#[derive(Debug)]
+struct ValidationReport {
+    path: String,
+    kind: &'static str,
+    standard: Option<&'static str>,
+    revision: Option<(String, String)>,
+    version: Option<String>,
+    valid: bool,
+    error: Option<String>,
+    exit_code: u8,
+}
+
+impl ValidationReport {
+    fn json(&self, include_exit_code: bool) -> Value {
+        let revision = self
+            .revision
+            .as_ref()
+            .map(|(major, minor)| json!({ "major": major, "minor": minor }));
+        let mut value = json!({
+            "path": self.path,
+            "kind": self.kind,
+            "standard": self.standard,
+            "version": self.version,
+            "revision": revision,
+            "valid": self.valid,
+            "error": self.error,
+        });
+        if include_exit_code {
+            value["exit_code"] = json!(self.exit_code);
+        }
+        value
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(cli) {
@@ -141,6 +188,7 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<u8, String> {
     match cli.command {
         Command::Validate(args) => validate(args),
+        Command::ValidateMany(args) => validate_many(args),
         Command::Inspect(args) => inspect(args),
         Command::Format(args) => format_xml(args),
         Command::Xodr { command } => match command {
@@ -152,93 +200,149 @@ fn run(cli: Cli) -> Result<u8, String> {
 
 fn validate(args: ValidateArgs) -> Result<u8, String> {
     let xml = read_input(&args.input)?;
-    let info = inspect_xml(&xml)?;
-    let requested = match args.kind {
+    let report = validate_xml(&args.input, &xml, args.kind)?;
+    if args.json {
+        print_json(report.json(false))?;
+    } else {
+        print_validation_text(&report, false);
+    }
+    Ok(report.exit_code)
+}
+
+fn validate_many(args: ValidateManyArgs) -> Result<u8, String> {
+    let mut reports = Vec::with_capacity(args.inputs.len());
+    let mut exit_code = 0u8;
+    for input in &args.inputs {
+        let report = match read_input(input) {
+            Ok(xml) => match validate_xml(input, &xml, args.kind) {
+                Ok(report) => report,
+                Err(error) => validation_error_report(input, error),
+            },
+            Err(error) => validation_error_report(input, error),
+        };
+        exit_code = exit_code.max(report.exit_code);
+        reports.push(report);
+    }
+    if args.json {
+        print_json(Value::Array(
+            reports.iter().map(|report| report.json(true)).collect(),
+        ))?;
+    } else {
+        for report in &reports {
+            print_validation_text(report, true);
+        }
+    }
+    Ok(exit_code)
+}
+
+fn validate_xml(
+    path: &str,
+    xml: &str,
+    requested_kind: XmlKind,
+) -> Result<ValidationReport, String> {
+    let header = sg_engine::inspect_xml_header(xml).map_err(|error| error.to_string())?;
+    let (kind, standard) = classify_root(header.root());
+    let root = header.root().to_owned();
+    let revision = header
+        .revision()
+        .map(|(major, minor)| (major.to_owned(), minor.to_owned()));
+    let version = revision
+        .as_ref()
+        .and_then(|(major, minor)| version_label(kind, major, minor));
+    let requested = match requested_kind {
         XmlKind::Auto => None,
         XmlKind::Xosc => Some("xosc"),
         XmlKind::Xodr => Some("xodr"),
     };
-    let (kind, standard, revision, version, error) = if let Some(requested) = requested
-        && info.kind != requested
-    {
-        (
-            info.kind,
-            info.standard,
-            info.revision.clone(),
-            info.version.clone(),
-            Some(format!(
-                "expected {requested} XML, found root `{}`",
-                info.root
-            )),
-        )
-    } else if info.kind == "unknown" {
-        (
-            "unknown",
-            None,
-            None,
-            None,
-            Some(format!(
-                "unsupported XML root `{}`; expected OpenSCENARIO or OpenDRIVE",
-                info.root
-            )),
-        )
-    } else {
-        let result = if info.kind == "xosc" {
-            sg_engine::xosc::validate_schema_xml(&xml)
-        } else {
-            sg_engine::xodr::validate_schema_xml(&xml)
-        };
-        match result {
-            Ok(true) => (
-                info.kind,
-                info.standard,
-                info.revision.clone(),
-                info.version.clone(),
-                None,
-            ),
-            Ok(false) => (
-                info.kind,
-                info.standard,
-                info.revision.clone(),
-                info.version.clone(),
-                Some("XML does not conform to the embedded XSD schema".to_owned()),
-            ),
-            Err(error) => (
-                info.kind,
-                info.standard,
-                info.revision.clone(),
-                info.version.clone(),
-                Some(error.to_string()),
-            ),
-        }
+    let mut report = ValidationReport {
+        path: path.to_owned(),
+        kind,
+        standard,
+        revision,
+        version,
+        valid: false,
+        error: None,
+        exit_code: 1,
     };
-    let valid = error.is_none();
-    if args.json {
-        let revision = revision
-            .as_ref()
-            .map(|(major, minor)| json!({ "major": major, "minor": minor }));
-        print_json(json!({
-            "path": args.input,
-            "kind": kind,
-            "standard": standard,
-            "version": version,
-            "revision": revision,
-            "valid": valid,
-            "error": error,
-        }))?;
-    } else if valid {
+    if let Some(requested) = requested
+        && report.kind != requested
+    {
+        report.error = Some(format!("expected {requested} XML, found root `{root}`"));
+        return Ok(report);
+    }
+    if report.kind == "unknown" {
+        report.error = Some(format!(
+            "unsupported XML root `{root}`; expected OpenSCENARIO or OpenDRIVE"
+        ));
+        return Ok(report);
+    }
+    match sg_engine::validate_xml_header(xml, &header) {
+        Ok(true) => {
+            report.valid = true;
+            report.exit_code = 0;
+        }
+        Ok(false) => {
+            report.error = Some("XML does not conform to the embedded XSD schema".to_owned());
+        }
+        Err(error) if error.code() == sg_engine::ErrorCode::Xml => {
+            return Err(error.to_string());
+        }
+        Err(error) => {
+            report.error = Some(error.to_string());
+        }
+    }
+    Ok(report)
+}
+
+fn validation_error_report(path: &str, error: String) -> ValidationReport {
+    ValidationReport {
+        path: path.to_owned(),
+        kind: "unknown",
+        standard: None,
+        revision: None,
+        version: None,
+        valid: false,
+        error: Some(error),
+        exit_code: 2,
+    }
+}
+
+fn print_validation_text(report: &ValidationReport, batch: bool) {
+    if report.exit_code == 2 {
         println!(
-            "valid: {kind} {}",
-            version.as_deref().unwrap_or("unknown version")
+            "error: {}: {}",
+            report.path,
+            report.error.as_deref().unwrap_or("validation failed")
+        );
+    } else if report.valid {
+        if batch {
+            println!(
+                "valid: {} ({kind} {})",
+                report.path,
+                report.version.as_deref().unwrap_or("unknown version"),
+                kind = report.kind
+            );
+        } else {
+            println!(
+                "valid: {} {}",
+                report.kind,
+                report.version.as_deref().unwrap_or("unknown version")
+            );
+        }
+    } else if batch {
+        println!(
+            "invalid: {}: {}",
+            report.path,
+            report.error.as_deref().unwrap_or("validation failed")
         );
     } else {
         println!(
-            "invalid: {kind} {}: {}",
-            version.as_deref().unwrap_or("unknown version"),
-            error.as_deref().unwrap_or("validation failed")
+            "invalid: {} {}: {}",
+            report.kind,
+            report.version.as_deref().unwrap_or("unknown version"),
+            report.error.as_deref().unwrap_or("validation failed")
         );
     }
-    Ok(u8::from(!valid))
 }
 
 fn inspect(args: InspectArgs) -> Result<u8, String> {
@@ -359,7 +463,7 @@ fn version(args: VersionArgs) -> Result<u8, String> {
             "xosc": ["1.0", "1.1", "1.2", "1.3.1", "1.4"],
             "xodr": ["1.8", "1.9"]
         },
-        "commands": ["validate", "inspect", "format", "xodr straight-road", "version"]
+        "commands": ["validate", "validate-many", "inspect", "format", "xodr straight-road", "version"]
     });
     if args.json {
         print_json(value)?;
@@ -414,6 +518,14 @@ fn inspect_xml(xml: &str) -> Result<XmlInfo, String> {
         size_bytes: xml.len(),
         top_level,
     })
+}
+
+fn classify_root(root: &str) -> (&'static str, Option<&'static str>) {
+    match root {
+        "OpenSCENARIO" => ("xosc", Some("OpenSCENARIO")),
+        "OpenDRIVE" => ("xodr", Some("OpenDRIVE")),
+        _ => ("unknown", None),
+    }
 }
 
 fn version_label(kind: &str, major: &str, minor: &str) -> Option<String> {

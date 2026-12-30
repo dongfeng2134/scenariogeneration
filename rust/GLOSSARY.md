@@ -99,7 +99,8 @@
   with package-like submodules installed in `sys.modules`.
 - **CLI contract**: The stable command surface and exit-code meanings of
   `sg-cli`: `0` success, `1` invalid schema or formatting mismatch, and `2`
-  I/O, usage, XML parse, or engine failure.
+  I/O, usage, XML parse, or engine failure. `validate-many` reports one exit
+  code per input and returns the highest code as its process status.
 - **Agent Skill**: A progressively disclosed instruction package at
   `skills/scenariogeneration/` that tells an agent when to call the CLI and
   when to use a library API. It is repository content, not a runtime service.

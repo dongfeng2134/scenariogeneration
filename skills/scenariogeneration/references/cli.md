@@ -35,7 +35,32 @@ JSON success shape:
 ```
 
 `path` is also included. An invalid document sets `valid` to `false` and
-provides a non-null `error`.
+provides a non-null `error`. Single-file JSON does not include `exit_code`;
+use the process exit status or `validate-many` when per-file codes are needed.
+
+## `validate-many`
+
+```text
+scenariogeneration validate-many <INPUT>... [--kind auto|xosc|xodr] [--json]
+```
+
+- Validates every file path in one process, reusing the process and compiled
+  schema cache.
+- Continues after per-file failures instead of stopping at the first error.
+- `--json` prints one array. Each item has the same fields as `validate` plus
+  an integer `exit_code`.
+- The process exit code is the highest per-file code: `0` when every file is
+  valid, `1` when any file is schema/version/root invalid, and `2` when any
+  file has an I/O, XML parse, usage, or fatal engine failure.
+- Use `validate` for one file or stdin; use `validate-many` for CI and agent
+  workflows that validate multiple files. Launching `validate` once per file
+  pays OS process startup and schema initialization on every invocation.
+
+Example:
+
+```powershell
+scenariogeneration validate-many road.xodr scenario.xosc --json
+```
 
 ## `inspect`
 

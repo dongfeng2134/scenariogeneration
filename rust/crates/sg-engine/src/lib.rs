@@ -12,3 +12,4 @@ pub mod xosc;
 
 pub use compatibility::CompatibilityProfile;
 pub use error::{Error, ErrorCode, ErrorDetail};
+pub use validation::{XmlHeader, inspect_xml_header, validate_xml_header};

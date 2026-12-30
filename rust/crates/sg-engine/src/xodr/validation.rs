@@ -85,22 +85,18 @@ thread_local! {
 /// Validate an OpenDRIVE XML document against the embedded 1.8 or 1.9 core
 /// schema.
 pub fn validate_schema_xml(xml: &str) -> Result<bool, Error> {
-    let document = roxmltree::Document::parse(xml)
-        .map_err(|error| Error::xml(format!("failed to parse XML: {error}")))?;
-    let root = document.root_element();
-    if !root.has_tag_name("OpenDRIVE") {
+    let header = crate::validation::inspect_xml_header(xml)?;
+    validate_schema_xml_with_header(xml, &header)
+}
+
+pub(crate) fn validate_schema_xml_with_header(
+    xml: &str,
+    header: &crate::validation::XmlHeader,
+) -> Result<bool, Error> {
+    if header.root() != "OpenDRIVE" {
         return Ok(false);
     }
-    let Some(header) = root
-        .children()
-        .find(|child| child.is_element() && child.has_tag_name("header"))
-    else {
-        return Ok(false);
-    };
-    let Some(major) = header.attribute("revMajor") else {
-        return Ok(false);
-    };
-    let Some(minor) = header.attribute("revMinor") else {
+    let Some((major, minor)) = header.revision() else {
         return Ok(false);
     };
     let slot = match (major, minor) {
@@ -112,7 +108,7 @@ pub fn validate_schema_xml(xml: &str) -> Result<bool, Error> {
             )));
         }
     };
-    let validation_xml = crate::format::validation_copy(xml, &document)?;
+    let validation_xml = crate::validation::validation_xml(xml, header)?;
     slot.with(|cell| {
         let mut cell = cell.borrow_mut();
         let cached = cell.get_or_insert_with(|| match minor {

@@ -19,7 +19,7 @@ cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D war
 cargo test --manifest-path rust/Cargo.toml --workspace
 ```
 
-Expected: formatting and Clippy succeed, and 189 workspace tests pass.
+Expected: formatting and Clippy succeed, and 192 workspace tests pass.
 
 A default `cargo build --manifest-path rust/Cargo.toml` builds only
 `sg-engine`, `sg-cli`, and `sg-ffi`; it does not invoke PyO3 or require a
@@ -59,6 +59,7 @@ Typical file workflow:
 $scg = ".\rust\target\debug\scenariogeneration.exe"
 & $scg inspect input.xodr --json
 & $scg validate input.xodr --kind xodr --json
+& $scg validate-many input.xodr other.xosc --json
 & $scg format input.xodr --check
 & $scg format input.xodr --in-place
 & $scg validate input.xodr --kind xodr --json
@@ -74,7 +75,18 @@ Generate and validate a minimal straight road:
 ```
 
 Exit codes are `0` (success), `1` (schema-invalid or formatting differs), and
-`2` (I/O, usage, XML parse, or engine failure).
+`2` (I/O, usage, XML parse, or fatal engine failure). `validate-many` emits a
+JSON array when `--json` is used, adds `exit_code` to each item, and returns
+the highest per-file code as the process exit code.
+
+Use `validate-many` for CI and agent workflows. A single Windows CLI invocation
+spends roughly 0.1 seconds in process creation before doing any work, so
+starting `validate` once per file leaves little room for a single-run
+speedup. One batched process amortizes startup and the embedded schema
+compile: on Windows release builds, 20 x 316KB OpenDRIVE files went from
+about 3.08s to 0.54s (`5.7x`), and 50 small XOSC files went from about 6.08s
+to 0.18s (`34.6x`). Single `validate` keeps its existing exit/JSON contract
+and fast streaming header path.
 
 For agents, use the repository Skill at
 `skills/scenariogeneration/SKILL.md`. It routes deterministic file operations
