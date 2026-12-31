@@ -9,7 +9,7 @@ description = "Generation of OpenSCENARIO and OpenDRIVE xml files"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MPL-2.0"
-license-files = ["LICENSE", "AUTHORS"]
+license-files = ["LICENSE"]
 keywords = ["OpenDRIVE", "OpenSCENARIO", "xml"]
 authors = [{ name = "M. Andersson, I. Natale, A. Tingberg", email = "andmika@gmail.com" }]
 classifiers = [
@@ -29,7 +29,24 @@ manifest-path = "rust/bindings/sg-python/Cargo.toml"
 bindings = "pyo3"
 module-name = "scenariogeneration"
 extension-layout = "top-level"
-python-source = "rust/python"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+quality = [
+    "pytest",
+    "ruff==0.17.8",
+    "ty==1.5.0",
+]
+test = [
+    "lxml",
+    "numpy",
+    "pyclothoids",
+    "pytest",
+    "scipy",
+    "xmlschema>=3.3.1,!=4.0.0,!=4.0.1",
+]
 
 [tool.ruff]
 line-length = 79

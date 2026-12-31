@@ -42,7 +42,7 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | C/C++ header syntax and runtime smoke | C=0, C++=0 on all four targets |
 | CLI integration/functional tests | 16 passed on all four targets |
 | CLI command smoke (`version`, generate, validate, validate-many, skill install, inspect, format) | passed on all four targets |
-| `1.0.0` maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
+| `1.0.0` maturin wheel inventory | 6 entries, 0 `.py`, 1 native extension on every target |
 | isolated wheel import outside repository | passed on all four targets |
 | Agent Skill content and reference links | present, mutually consistent, and exercised with CLI scenarios |
 | OpenDRIVE/XOSC regression benchmark | `cargo bench -p sg-engine --bench performance` reports the optimized hot paths |
@@ -103,9 +103,9 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 
 - PyO3 extension: `rust/target/debug/scenariogeneration.dll`
 - release wheel: `dist/scenariogeneration-1.0.0-cp39-abi3-win_amd64.whl`
-- macOS wheel: `macosx_11_0_arm64` tag, 7 entries, 0 `.py`, 1 `.so`
-- WSL wheel: `manylinux_2_35_x86_64` tag, 7 entries, 0 `.py`, 1 `.so`
-- Kiri ARM64 wheel: `manylinux_2_35_aarch64` tag, 7 entries, 0 `.py`, 1 `.so`
+- macOS wheel: `macosx_11_0_arm64` tag, 6 entries, 0 `.py`, 1 `.so`
+- WSL wheel: `manylinux_2_35_x86_64` tag, 6 entries, 0 `.py`, 1 `.so`
+- Kiri ARM64 wheel: `manylinux_2_35_aarch64` tag, 6 entries, 0 `.py`, 1 `.so`
 - Shared engine library: `rust/target/debug/sg_engine` build outputs
 - C ABI library: `rust/target/debug/sg_ffi.dll` (and platform-specific companion files)
 - CLI executable: `rust/target/debug/scenariogeneration` (`scenariogeneration.exe`
@@ -206,9 +206,7 @@ next agent turn.
 5. Verify Python formatting, lint, types, packaging, and compatibility:
 
    ```powershell
-   uv venv .venv --python 3.12
-   uv pip install --python .venv --exact ruff==0.17.8 ty==1.5.0 pytest
-   uv pip install --python .venv -r requirements.txt
+   uv sync --locked --group quality --group test --python 3.12
    uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
    uv run --no-sync ruff check .
    uv run --no-sync ty check

@@ -130,7 +130,9 @@ serves the Python compatibility surface.
 
 ## ADR-009: Ship a pure-native maturin wheel
 
-Status: accepted (2026-12-30)
+Status: accepted (2026-12-30); the empty `python-source` placeholder was
+removed by ADR-017 while retaining `extension-layout = "top-level"` and the
+pure-native wheel requirement.
 
 Context: Installing the package must not copy the original Python source tree
 or its schema files into the wheel, and the wheel must work from a clean
@@ -325,3 +327,27 @@ the same single version source. Python quality checks no longer depend on
 Black or pip, and CI/release scripts run through the same uv toolchain used by
 contributors. The upstream corpus remains stable while maintained Python code
 is linted and type-checked.
+
+## ADR-017: uv dependency groups and repository cleanup
+
+Status: accepted (2026-12-31)
+
+Context: `requirements.txt` still carried compatibility-test dependencies
+outside the uv-managed project declaration. The empty `rust/python`
+placeholder existed only for a Maturin `python-source` setting that is not
+needed by a pure-native wheel, and the historical `AUTHORS` file no longer
+matched the project's maintenance model.
+
+Decision: Declare Python quality and compatibility dependencies in
+`pyproject.toml` dependency groups, mark the project with
+`[tool.uv] package = false`, and commit `uv.lock`. Remove `requirements.txt`,
+`AUTHORS`, and the empty `rust/python` placeholder together with Maturin's
+unused `python-source` setting, while retaining `extension-layout = "top-level"`
+for a single top-level native module. Keep compatibility tests and their
+dependencies because they remain the behavioral oracle for the Python
+binding. Maintain equivalent English and Chinese root README files.
+
+Consequences: uv is the single source for Python test and quality
+environments. The wheel remains pure native without placeholder Python source
+layout, CI uses `uv sync --locked`, and the repository no longer contains
+unreferenced contributor or requirements files.

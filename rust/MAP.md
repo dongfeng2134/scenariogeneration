@@ -69,7 +69,7 @@ entry points.
 - CLI integration/functional tests: 16 passed on all four targets; `version`,
   `xodr straight-road`, `validate`, `validate-many`, `skill install`,
   `inspect`, and `format --check` smoke passed.
-- maturin wheel inventory on every target: 7 entries, 0 `.py` files, 1 native
+- maturin wheel inventory on every target: 6 entries, 0 `.py` files, 1 native
   extension (`win_amd64`, `manylinux_2_35_x86_64`,
   `macosx_11_0_arm64`, and `manylinux_2_35_aarch64`).
 - Isolated wheel import outside the repository: passed on all four targets.

@@ -28,7 +28,7 @@ verification; OrbStack was not required for the accepted result.
 | CLI integration/functional tests | 16 passed | 16 passed | 16 passed | 16 passed |
 | CLI command smoke | pass | pass | pass | pass |
 | 1.0.0 wheel tag | `win_amd64` | `manylinux_2_35_x86_64` | `macosx_11_0_arm64` | `manylinux_2_35_aarch64` |
-| 1.0.0 wheel contents | 7 entries, 0 `.py`, 1 `.pyd` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` |
+| 1.0.0 wheel contents | 6 entries, 0 `.py`, 1 `.pyd` | 6 entries, 0 `.py`, 1 `.so` | 6 entries, 0 `.py`, 1 `.so` | 6 entries, 0 `.py`, 1 `.so` |
 | isolated wheel import | pass | pass | pass | pass |
 
 Python warnings are expected upstream deprecation and roadmark-loop warnings:
@@ -87,9 +87,7 @@ cargo build --manifest-path rust/Cargo.toml -p sg-cli
 Python compatibility and wheel checks:
 
 ```bash
-uv venv .venv --python 3.12
-uv pip install --python .venv --exact ruff==0.17.8 ty==1.5.0 pytest
-uv pip install --python .venv -r requirements.txt
+uv sync --locked --group quality --group test --python 3.12
 uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
 uv run --no-sync ruff check .
 uv run --no-sync ty check

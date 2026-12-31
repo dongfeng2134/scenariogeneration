@@ -36,14 +36,15 @@ cargo test --manifest-path rust/Cargo.toml --workspace --locked
 Create the uv-managed Python environment and run the Python quality gates:
 
 ```powershell
-uv venv .venv --python 3.12
-uv pip install --python .venv --exact ruff==0.17.8 ty==1.5.0 pytest
-uv pip install --python .venv -r requirements.txt
+uv sync --locked --group quality --group test --python 3.12
 uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
 uv run --no-sync ruff check .
 uv run --no-sync ty check
 uv run --no-sync python rust/scripts/test_package_release.py -v
 ```
+
+Python quality and compatibility dependencies are declared in
+`pyproject.toml` dependency groups and locked in `uv.lock`.
 
 Build and run the Python compatibility suite against the Rust extension:
 

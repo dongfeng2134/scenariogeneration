@@ -12,7 +12,8 @@ on:
       - "rust/**"
       - "skills/**"
       - "pyproject.toml"
-      - "requirements.txt"
+      - "uv.lock"
+      - "README_CN.md"
       - "README.md"
   workflow_dispatch:
 
@@ -42,10 +43,7 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - name: Create Python quality environment
-        run: |
-          uv venv .venv --python 3.12
-          uv pip install --python .venv --exact \
-            "ruff==0.17.8" "ty==1.5.0" pytest
+        run: uv sync --locked --group quality
       - name: Test release packaging scripts
         run: uv run --no-sync python rust/scripts/test_package_release.py -v
       - name: Check Python formatting
@@ -88,9 +86,7 @@ jobs:
       - name: Run Rust workspace tests
         run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
       - name: Create Python compatibility environment
-        run: |
-          uv venv .venv --python 3.12
-          uv pip install --python .venv pytest -r requirements.txt
+        run: uv sync --locked --group test
       - name: Build native Python extension for tests
         run: cargo build --manifest-path rust/Cargo.toml --locked -p sg-python
       - name: Run Python compatibility suite
