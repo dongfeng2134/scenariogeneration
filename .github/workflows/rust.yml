@@ -52,6 +52,10 @@ jobs:
           python-version: "3.12"
       - name: Test release packaging scripts
         run: python rust/scripts/test_package_release.py -v
+      - name: Check Python formatting
+        run: |
+          python -m pip install black
+          python -m black --check rust/scripts rust/bindings/sg-python/tests
       - name: Verify tag matches package version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash

@@ -18,8 +18,9 @@ entry points.
 - The Agent Skill is included at `skills/scenariogeneration/`; MCP is
   deferred until a remote/non-shell client needs it (ADR-010).
 - The Python wheel is built by maturin as a pure native distribution. The
-  original Python source remains as a reference/regression oracle and is not
-  bundled into the wheel.
+  legacy Python implementation has been removed from this branch; the
+  compatibility corpus under `rust/bindings/sg-python/tests/` runs only
+  against the compiled Rust extension.
 - Windows x86_64, WSL Ubuntu x86_64, macOS arm64, and Linux ARM64 were
   verified with the final workspace; see
   [CROSS_PLATFORM.md](CROSS_PLATFORM.md).
@@ -35,6 +36,7 @@ entry points.
 | Embedded XSD validation | done | `rust/crates/sg-engine/schemas/`, `src/xosc/xosc_reader.rs`, `src/xodr/validation.rs` |
 | Stable C ABI and C++ wrapper | done | `rust/bindings/sg-ffi/` |
 | PyO3 drop-in module and Python compatibility surface | done | `rust/bindings/sg-python/` |
+| Python compatibility corpus and regression fixtures | done | `rust/bindings/sg-python/tests/upstream/`, `rust/bindings/sg-python/tests/examples/` |
 | Pure-native maturin wheel | done | `pyproject.toml`, `rust/bindings/sg-python/Cargo.toml` |
 | CLI validation, batch validation, inspection, formatting, authoring, and JSON output | done | `rust/crates/sg-cli/` |
 | Agent Skill with progressive CLI/library references and eval prompts | done | `skills/scenariogeneration/` |
@@ -48,19 +50,19 @@ entry points.
 
 - `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`: passed.
 - `cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`: passed.
-- `cargo test --manifest-path rust/Cargo.toml --workspace`: 193 tests passed
+- `cargo test --manifest-path rust/Cargo.toml --workspace`: 202 tests passed
   on Windows x86_64, WSL Ubuntu 22.04 x86_64, macOS arm64, and Kiri Debian
   12 ARM64.
 - `cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline`:
-  packaged and verified without the Python source tree.
-- Upstream Python compatibility suite: 1918 passed, 68 expected upstream
+  packaged and verified as a standalone crate.
+- Python compatibility suite: 1918 passed, 68 expected deprecation/roadmark
   warnings on all four targets. Kiri ARM64 used one pytest worker after the final
   native-extension run because the upstream suite mutates the process-global
   `VersionBase`.
 - Native Python smoke: passed.
 - C/C++ header syntax checks and runtime smoke executables: exit 0 on all four
   targets.
-- CLI integration tests: 7 passed on all four targets; `version`,
+- CLI integration/functional tests: 16 passed on all four targets; `version`,
   `xodr straight-road`, `validate`, `validate-many`, `skill install`,
   `inspect`, and `format --check` smoke passed.
 - maturin wheel inventory on every target: 7 entries, 0 `.py` files, 1 native
@@ -89,11 +91,11 @@ entry points.
   the Rust, Python, and C/C++ APIs.
 - ADR-010 defers MCP. The shipped Skill works with any shell-capable agent and
   adds no daemon or transport dependency.
-- Cross-platform build verification is recorded; signed release publishing,
-  package registries, and CI runner configuration remain release follow-up
-  work.
-- The original Python package and tests are retained for reference. No Rust
-  crate, wheel, or C ABI library imports or loads that implementation.
+- Cross-platform build verification and GitHub Release automation are
+  configured; signed installers/notarization and public registry credentials
+  remain release-operator decisions.
+- No legacy Python implementation exists in this branch. Only Rust product
+  code and test fixtures for Rust bindings are retained.
 
 ## Open questions
 

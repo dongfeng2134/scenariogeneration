@@ -9,5 +9,5 @@ This directory is the Rust crate's own copy of the XML Schemas used by
 
 The `.xsd` files are compiled into the Rust libraries with `include_str!`.
 Validation therefore requires no Python package, no runtime schema files, and
-no network access. The original Python package keeps its own test fixtures,
+no network access. Python compatibility tests read these Rust-owned schemas,
 but the Rust build reads only files under this directory.

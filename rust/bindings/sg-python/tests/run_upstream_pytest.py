@@ -39,11 +39,8 @@ def install_compatibility_aliases(extension):
 if __name__ == "__main__":
     extension = load_extension()
     install_compatibility_aliases(extension)
+    tests_dir = pathlib.Path(__file__).resolve().parent
     workspace = pathlib.Path(__file__).resolve().parents[4]
     sys.path.insert(0, str(workspace))
-    pytest_args = list(sys.argv[1:])
-    if not any(
-        value == "tests" or value.startswith("tests/") for value in pytest_args
-    ):
-        pytest_args.append("tests")
-    raise SystemExit(pytest.main(pytest_args))
+    sys.path.insert(0, str(tests_dir))
+    raise SystemExit(pytest.main([*sys.argv[1:], str(tests_dir / "upstream")]))

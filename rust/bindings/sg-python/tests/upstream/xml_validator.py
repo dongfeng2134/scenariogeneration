@@ -15,7 +15,13 @@ class ValidationResponse(Enum):
     UNKNOWN_ERROR = auto()
 
 
-SCHEMA_DIR = Path("scenariogeneration", "schemas")
+SCHEMA_DIR = (
+    Path(__file__).resolve().parents[5]
+    / "rust"
+    / "crates"
+    / "sg-engine"
+    / "schemas"
+)
 
 schemas = [
     xmlschema.XMLSchema(SCHEMA_DIR / f"OpenSCENARIO_1_{minor}.xsd")

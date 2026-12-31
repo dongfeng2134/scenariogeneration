@@ -256,3 +256,26 @@ Native executables and libraries remain per-platform artifacts, and the
 supported platform matrix stays Windows x64, Linux x64/ARM64, and macOS arm64.
 PyPI publication requires repository-side Trusted Publishing configuration;
 the release workflow does not store a long-lived PyPI token.
+
+## ADR-014: Remove the legacy Python implementation from the Rust branch
+
+Status: accepted (2026-12-31); supersedes the ADR-009 clause that retained the
+original Python package as a reference tree.
+
+Context: Retaining the master Python implementation, old documentation, and
+the old Python CI workflow on the Rust branch creates ambiguity about the
+runtime source of truth and allows tests or examples to accidentally depend on
+the legacy package.
+
+Decision: Remove the `scenariogeneration/` Python implementation, upstream
+documentation/TODO trees, and `.github/workflows/python.yml`. Move the
+behavioral compatibility tests and graph fixtures under
+`rust/bindings/sg-python/tests/` so they explicitly load only the compiled
+PyO3 extension. Keep Rust product code, bindings, Agent Skill, release
+configuration, legal files, and test-only compatibility assets. Add detailed
+CLI functional tests and a `rust/TESTING.md` policy. Do not add UI tests
+because the repository has no UI surface; future UI work must add them.
+
+Consequences: The branch contains no executable legacy Python architecture.
+The 1918 compatibility cases still pass against the Rust extension with the
+legacy tree deleted, and CLI functional coverage expands from 7 to 16 cases.

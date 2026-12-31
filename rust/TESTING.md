@@ -1,0 +1,56 @@
+# Testing and regression policy
+
+The `Rust` branch has no Python runtime implementation to use as a fallback.
+Every compatibility test loads the compiled PyO3 extension explicitly, and
+every CLI test invokes the compiled `scenariogeneration` binary.
+
+## Test layers
+
+| Layer | Location | Scope |
+| --- | --- | --- |
+| Rust unit tests | `rust/crates/sg-engine/src/**/tests` | Domain rules, XML formatting, validation, version gates |
+| Rust integration tests | `rust/crates/sg-engine/tests/` | OpenSCENARIO/OpenDRIVE model, readers, generator, validation |
+| CLI functional tests | `rust/crates/sg-cli/tests/` | Commands, stdin/stdout, JSON, exit codes, archive/install behavior |
+| Python compatibility tests | `rust/bindings/sg-python/tests/upstream/` | 1918 API/behavior/regression cases against the native extension |
+| Python example fixtures | `rust/bindings/sg-python/tests/examples/` | Geometry, junction, roadmark, and scenario regression graphs |
+| C ABI tests | `rust/bindings/sg-ffi/src/lib.rs` tests + `tests/header_smoke.*` | ABI status codes, handles, headers, linking |
+| Release packaging tests | `rust/scripts/test_package_release.py` + CI `smoke_cli.py` | Archive layout, modes, checksums, packaged CLI behavior |
+
+The Python compatibility suite is intentionally retained as a regression
+oracle, but it lives under `rust/` and has no reference Python runtime. It is
+not product source code.
+
+## Required gates
+
+Run from the repository root:
+
+```powershell
+cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --workspace --locked
+python rust/scripts/test_package_release.py -v
+```
+
+Build and run the Python compatibility suite against the Rust extension:
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml --locked -p sg-python
+uv run --isolated --no-project --python 3.12 --with pytest `
+  --with-requirements requirements.txt `
+  python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+```
+
+CI runs the Rust tests and Python compatibility suite natively on Windows
+x86_64, Linux x86_64, Linux ARM64, and macOS arm64, then builds and
+smoke-tests the packaged CLI and wheel on each target.
+
+## UI scope
+
+This repository exposes no graphical, web, or desktop UI. There is therefore
+no UI test suite to run. The user-visible surface is the CLI, Python API,
+C/C++ ABI, Rust API, and Agent Skill installer; these are covered by the
+functional and compatibility layers above.
+
+If a UI is added later, it must add component tests plus end-to-end tests for
+every user workflow, error state, keyboard/focus path, and supported platform
+before release; a “no UI” exception must not silently carry over.

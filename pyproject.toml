@@ -34,14 +34,5 @@ python-source = "rust/python"
 [tool.black]
 line-length = 79
 
-[tool.isort]
-atomic = true
-profile = "black"
-known_first_party = ["black"]
-
-[tool.pylint]
-disable = [
-    "invalid-name",
-    "too-many-positional-arguments",
-    "too-many-arguments"
-]
+[tool.pytest.ini_options]
+testpaths = ["rust/bindings/sg-python/tests/upstream"]

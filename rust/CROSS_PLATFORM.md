@@ -21,10 +21,10 @@ verification; OrbStack was not required for the accepted result.
 | --- | --- | --- | --- | --- |
 | `cargo fmt --all -- --check` | pass | pass | pass | pass |
 | Clippy, all targets, warnings denied | pass | pass | pass | pass |
-| `cargo test --workspace` | 193 passed | 193 passed | 193 passed | 193 passed |
+| `cargo test --workspace` | 202 passed | 202 passed | 202 passed | 202 passed |
 | C and C++ ABI smoke | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 |
 | Python compatibility suite | 1918 passed | 1918 passed | 1918 passed | 1918 passed |
-| CLI integration tests | 7 passed | 7 passed | 7 passed | 7 passed |
+| CLI integration/functional tests | 16 passed | 16 passed | 16 passed | 16 passed |
 | CLI command smoke | pass | pass | pass | pass |
 | wheel tag | `win_amd64` | `manylinux_2_35_x86_64` | `macosx_11_0_arm64` | `manylinux_2_35_aarch64` |
 | wheel contents | 7 entries, 0 `.py`, 1 `.pyd` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` |
@@ -33,12 +33,12 @@ verification; OrbStack was not required for the accepted result.
 Python warnings are expected upstream deprecation and roadmark-loop warnings:
 68 in a normal single-process run, including the final Kiri run. Kiri used a
 single pytest worker for the final native compatibility run because the
-upstream tests mutate the process-global `VersionBase`; higher xdist worker
+compatibility tests mutate the process-global `VersionBase`; higher xdist worker
 counts can cause cross-test state coupling. There were no failures.
 
 The WSL `cargo package -p sg-engine --allow-dirty --offline` check also passed,
 confirming that the core package builds from its own Rust files and embedded
-XSD assets without the reference Python tree.
+XSD assets without any Python implementation tree.
 
 ## CLI smoke covered on every target
 

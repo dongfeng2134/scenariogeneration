@@ -1,7 +1,7 @@
 # Handoff
 
-Status: ready for human acceptance. Migration and cross-platform verification
-completed on 2026-12-30.
+Status: ready for human acceptance. Migration, distribution, and test cleanup
+updated on 2026-12-31.
 
 The repository now has one pure-Rust engine, three language front doors, and a
 deterministic CLI:
@@ -18,9 +18,10 @@ no capability from a daemon or transport layer.
 
 The Rust core owns OpenSCENARIO 1.0/1.1/1.2/1.3.1/1.4, OpenDRIVE 1.8/1.9,
 ScenarioGenerator, XML ordering, version rules, warnings, and embedded XSD
-validation. The original Python tree is kept only as a behavioral reference
-and compatibility-test oracle; the built wheel has no Python implementation
-files and does not fall back to the original package.
+validation. The legacy Python implementation is not part of this branch. The
+1918-case compatibility corpus and graph fixtures live under
+`rust/bindings/sg-python/tests/` and run only against the compiled Rust
+extension.
 
 ## Verified results
 
@@ -33,12 +34,12 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | --- | --- |
 | Rust formatting (`cargo fmt --all -- --check`) | passed on all four targets |
 | Rust Clippy (`--workspace --all-targets -- -D warnings`) | passed on all four targets |
-| `cargo test --manifest-path rust/Cargo.toml --workspace` | 193 passed on all four targets |
-| `cargo package -p sg-engine --allow-dirty --offline` | passed without the Python tree |
+| `cargo test --manifest-path rust/Cargo.toml --workspace` | 202 passed on all four targets |
+| `cargo package -p sg-engine --allow-dirty --offline` | passed as a standalone crate |
 | Python compatibility suite (`run_upstream_pytest.py`) | 1918 passed on all four targets |
 | Native Python smoke (`smoke.py`) | passed |
 | C/C++ header syntax and runtime smoke | C=0, C++=0 on all four targets |
-| CLI integration tests | 7 passed on all four targets |
+| CLI integration/functional tests | 16 passed on all four targets |
 | CLI command smoke (`version`, generate, validate, validate-many, skill install, inspect, format) | passed on all four targets |
 | maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
 | isolated wheel import outside repository | passed on all four targets |
@@ -46,9 +47,9 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | OpenDRIVE/XOSC regression benchmark | `cargo bench -p sg-engine --bench performance` reports the optimized hot paths |
 | Pretty XML write contract | direct OpenDRIVE writer and Python `write_xml()` smoke assert declaration, indentation, and CDATA |
 
-Python reports 68 expected upstream deprecation/roadmark warnings in a normal
+Python reports 68 expected deprecation/roadmark warnings in a normal
 single-process run, and the final Kiri ARM64 run also used one pytest worker
-because the upstream suite mutates the process-global `VersionBase`
+because the compatibility suite mutates the process-global `VersionBase`
 (`1918 passed`, 68 warnings); there are no failures.
 
 ## Performance verification
@@ -148,7 +149,7 @@ next agent turn.
    cargo test --manifest-path rust/Cargo.toml --workspace
    ```
 
-   Expected: formatting and Clippy succeed; 193 workspace tests pass.
+   Expected: formatting and Clippy succeed; 202 workspace tests pass.
 
 2. Verify the CLI and the three exit-code classes:
 
@@ -270,8 +271,12 @@ next agent turn.
   CLI and Skill. A future MCP adapter should wrap the same engine or CLI.
 - Opaque handles must not be mutated concurrently without caller
   synchronization.
-- The original Python package tree and tests remain in the repository as
-  reference material. Do not make Rust crates or the wheel import them.
+- No legacy Python implementation exists in this branch. The compatibility
+  tests and graph fixtures under `rust/` are test-only assets and must never
+  become a runtime fallback.
+- No graphical or web UI exists; the CLI is the user-visible interface and is
+  covered by Rust functional tests. See [TESTING.md](TESTING.md) for the UI
+  addendum policy.
 - Cross-platform build and test verification is complete for Windows x86_64,
   WSL Linux x86_64, macOS arm64, and Linux ARM64. `.github/workflows/rust.yml`
   automates the native compatibility matrix and release bundle; publishing to
@@ -283,6 +288,8 @@ next agent turn.
 - [Architecture decisions](DECISIONS.md)
 - [Migration map](MAP.md)
 - [Cross-platform verification matrix](CROSS_PLATFORM.md)
+- [Release and installation](RELEASE.md)
+- [Testing and regression policy](TESTING.md)
 - [Glossary](GLOSSARY.md)
 - [Rust workspace quickstart](README.md)
 - [Agent Skill](../skills/scenariogeneration/SKILL.md)

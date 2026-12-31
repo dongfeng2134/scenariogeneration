@@ -19,7 +19,7 @@ cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D war
 cargo test --manifest-path rust/Cargo.toml --workspace
 ```
 
-Expected: formatting and Clippy succeed, and 193 workspace tests pass.
+Expected: formatting and Clippy succeed, and 202 workspace tests pass.
 
 A default `cargo build --manifest-path rust/Cargo.toml` builds only
 `sg-engine`, `sg-cli`, and `sg-ffi`; it does not invoke PyO3 or require a
@@ -28,7 +28,7 @@ with `-p sg-python` or maturin.
 
 The Rust crate owns its XSD files under
 `rust/crates/sg-engine/schemas/`. To verify that it is self-contained, build
-the package without the Python tree:
+the package without requiring a Python installation:
 
 ```powershell
 cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline
@@ -120,8 +120,8 @@ uv run --isolated --no-project --python 3.12 --with maturin `
 ```
 
 The resulting wheel contains only the compiled `scenariogeneration` extension
-and distribution metadata. It contains zero `.py` implementation files and
-does not include the original Python package or schema files.
+and distribution metadata, with no Python implementation files and no
+external schema files.
 
 Python `OpenDrive.write_xml()` and `Scenario.write_xml()` keep `prettyprint=True`
 as their default. The OpenDRIVE writer emits a declaration plus four-space
@@ -179,6 +179,7 @@ warnings, and errors. It intentionally does not mirror every Python class.
 ## Documentation
 
 - [Release and installation](RELEASE.md)
+- [Testing and regression policy](TESTING.md)
 - [Architecture](ARCHITECTURE.md)
 - [Decisions and ADRs](DECISIONS.md)
 - [Migration map](MAP.md)

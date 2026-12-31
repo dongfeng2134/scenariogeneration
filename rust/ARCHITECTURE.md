@@ -162,14 +162,17 @@ bundle job adds Skill archives, the `.crate`, and checksums. Pushing a `v*` tag
 publishes one GitHub Release; PyPI publication is gated by repository Trusted
 Publishing configuration.
 
-## Reference Python tree
+## Compatibility test corpus
 
-The original `scenariogeneration/` Python package and `tests/` remain in the
-repository as the behavioral reference and compatibility oracle. They are not
-imported by `sg-engine`, `sg-ffi`, or the built `scenariogeneration` wheel.
-The Rust crate is self-contained: its XSD assets live under
+The Rust branch contains no legacy Python implementation. The 1918-case
+compatibility corpus and its road/scenario graph fixtures live under
+`rust/bindings/sg-python/tests/upstream/` and
+`rust/bindings/sg-python/tests/examples/`. The runner explicitly loads the
+compiled PyO3 extension and never falls back to Python source.
+
+The engine remains self-contained: its XSD assets live under
 `rust/crates/sg-engine/schemas/`, and `cargo package -p sg-engine` verifies a
-standalone build without the Python package tree.
+standalone build. Python validation tests read those same Rust-owned schemas.
 
 ## Error, warning, and version flow
 
@@ -193,6 +196,7 @@ standalone build without the Python package tree.
 - `rust/scripts/`: release archive, checksum, and packaged CLI smoke scripts.
 - `skills/scenariogeneration/`: Agent Skill and CLI/library references.
 - `rust/RELEASE.md`: artifact layout and installation guide.
+- `rust/TESTING.md`: test layers, regression gates, and UI scope.
 - `rust/DECISIONS.md`: accepted architecture decisions.
 - `rust/MAP.md`: completed migration map and verification summary.
 - `rust/HANDOFF.md`: final status and human acceptance checklist.

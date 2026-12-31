@@ -21,8 +21,9 @@ with an XML declaration so generated files remain readable. Pass
 
 Use `scenariogeneration.xosc` for scenario objects and
 `scenariogeneration.ScenarioGenerator` for parametric generation.
-The repository's `examples/` directory contains working examples for
-junctions, actions, triggers, catalogs, and generator permutations.
+The compatibility fixtures under `rust/bindings/sg-python/tests/examples/`
+exercise junctions, actions, triggers, catalogs, and generator permutations
+against the native extension.
 
 ## Rust
 
