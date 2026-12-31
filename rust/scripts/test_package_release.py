@@ -14,7 +14,7 @@ import package_release
 
 
 class PackageReleaseTests(unittest.TestCase):
-    def test_project_versions_match(self) -> None:
+    def test_project_version_uses_cargo_single_source(self) -> None:
         self.assertRegex(package_release.project_version(), r"^\d+\.\d+\.\d+$")
 
     def test_windows_archives(self) -> None:

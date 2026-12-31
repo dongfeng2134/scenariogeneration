@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "scenariogeneration"
-version = "0.16.7"
+dynamic = ["version"]
 description = "Generation of OpenSCENARIO and OpenDRIVE xml files"
 readme = "README.md"
 requires-python = ">=3.9"

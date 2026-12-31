@@ -130,10 +130,11 @@ get compact XML.
 
 ## Distribution and CI
 
-The `Rust` branch uses one shared version (`0.16.7`) for Python wheels, CLI
-archives, C/C++ FFI archives, and the `sg-engine` crate. The release workflow
-builds natively on Windows x86_64, Linux x86_64, Linux ARM64, and macOS arm64,
-runs the Python compatibility suite on every target, smoke-tests each packaged
+`rust/Cargo.toml`'s `[workspace.package] version` is the single product
+version source. `pyproject.toml` uses `dynamic = ["version"]`, so Maturin
+stamps the same version onto Python wheels, CLI archives, C/C++ FFI archives,
+and the `sg-engine` crate. The release workflow builds natively on Windows
+x86_64, Linux x86_64, Linux ARM64, and macOS arm64, smoke-tests each packaged
 CLI, and publishes all release files plus `SHA256SUMS`.
 
 Push and pull-request checks live in `.github/workflows/ci.yml` and do not

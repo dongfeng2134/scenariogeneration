@@ -49,19 +49,34 @@ def _section_value(path: Path, section: str, key: str) -> str:
     raise ValueError(f"{path}: missing [{section}] {key}")
 
 
+def _validate_dynamic_pyproject_version(path: Path) -> None:
+    in_project = False
+    has_dynamic_version = False
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            in_project = line == "[project]"
+            continue
+        if not in_project:
+            continue
+        if re.match(r"^version\s*=", line):
+            raise ValueError(
+                f"{path}: [project] must not declare a static version; "
+                'use dynamic = ["version"]'
+            )
+        if re.match(r"^dynamic\s*=\s*\[\s*[\"']version[\"']\s*\]\s*$", line):
+            has_dynamic_version = True
+    if not has_dynamic_version:
+        raise ValueError(
+            f'{path}: [project] must declare dynamic = ["version"]'
+        )
+
+
 def project_version() -> str:
-    pyproject = _section_value(
-        REPO_ROOT / "pyproject.toml", "project", "version"
-    )
-    cargo = _section_value(
+    _validate_dynamic_pyproject_version(REPO_ROOT / "pyproject.toml")
+    return _section_value(
         RUST_ROOT / "Cargo.toml", "workspace.package", "version"
     )
-    if pyproject != cargo:
-        raise ValueError(
-            f"version mismatch: pyproject.toml={pyproject!r}, "
-            f"rust/Cargo.toml={cargo!r}"
-        )
-    return pyproject
 
 
 def _entry_bytes(entry: ArchiveEntry) -> bytes:

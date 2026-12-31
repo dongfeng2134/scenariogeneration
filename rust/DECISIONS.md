@@ -279,3 +279,25 @@ because the repository has no UI surface; future UI work must add them.
 Consequences: The branch contains no executable legacy Python architecture.
 The 1918 compatibility cases still pass against the Rust extension with the
 legacy tree deleted, and CLI functional coverage expands from 7 to 16 cases.
+
+## ADR-015: Single Cargo version source and split CI/release workflows
+
+Status: accepted (2026-12-31)
+
+Context: Versioning was duplicated between `pyproject.toml` and
+`rust/Cargo.toml`, and the single workflow ran both verification and release
+artifact production for ordinary pushes. That made branch pushes upload
+release bundles and made manual `publish_release=false` runs still perform
+unnecessary packaging.
+
+Decision: Use `rust/Cargo.toml`'s `[workspace.package].version` as the sole
+version source and set `pyproject.toml` to `dynamic = ["version"]`. Validate
+that no static Python version is reintroduced. Split GitHub Actions into
+`.github/workflows/ci.yml` for push/PR style checks, Rust tests, and Python
+compatibility tests, and `.github/workflows/release.yml` for `v*` tags or
+manual `publish_release=true` builds/releases. `publish_release=false` skips
+all release jobs, and ordinary pushes upload no release artifacts.
+
+Consequences: Version bumps update one Cargo value (and `Cargo.lock`), while
+Maturin derives the wheel version from the same metadata. Verification stays
+fast and side-effect free; a release tag is the explicit production trigger.

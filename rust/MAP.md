@@ -74,7 +74,8 @@ entry points.
 - CLI batch validation (`validate-many`) reuses one process and schema cache;
   Windows release measurements show 16.5x–34.6x for small XOSC batches and
   3.2x–5.7x for 316KB XODR batches versus repeated `validate` processes.
-- Release packaging verifies one shared version (`0.16.7`), emits per-platform
+- Release packaging uses the Cargo workspace as the single version source,
+  emits per-platform
   CLI/FFI archives, `cp39-abi3` wheels, standalone Skill archives,
   `sg-engine-0.16.7.crate`, and `SHA256SUMS`; `skill install` installs the
   embedded runtime Skill for Codex, Claude, or an explicit destination.

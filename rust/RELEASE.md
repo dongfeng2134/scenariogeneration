@@ -1,7 +1,8 @@
 # Distribution and installation
 
-The `Rust` branch produces one version number for every product artifact. A
-release tag such as `v0.16.7` builds and verifies:
+`rust/Cargo.toml`'s `[workspace.package] version` is the single version source
+for every product artifact; `pyproject.toml` uses Maturin's
+`dynamic = ["version"]`. A release tag such as `v0.16.7` builds and verifies:
 
 - Python `cp39-abi3` wheels for Windows x64, Linux x64, Linux ARM64, and
   macOS arm64;

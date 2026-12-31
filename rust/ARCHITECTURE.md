@@ -150,10 +150,11 @@ engine or CLI without duplicating domain behavior.
 
 `rust/scripts/package_release.py` is the single packaging implementation for
 CLI archives, C/C++ FFI archives, standalone Agent Skill archives, the
-`sg-engine` crate copy, and `SHA256SUMS`. It verifies that `pyproject.toml`
-and the Cargo workspace share one product version. Native CLI and FFI
-archives are emitted per operating system and CPU architecture; Python uses
-standard `cp39-abi3-<platform>` wheels.
+`sg-engine` crate copy, and `SHA256SUMS`. The Cargo workspace version is the
+single product version source; `pyproject.toml` declares
+`dynamic = ["version"]` and Maturin reads the version from Cargo metadata.
+Native CLI and FFI archives are emitted per operating system and CPU
+architecture; Python uses standard `cp39-abi3-<platform>` wheels.
 
 `.github/workflows/ci.yml` is the verification workflow for pushes and pull
 requests: formatting, Clippy, Rust tests, the Python compatibility suite, and
