@@ -22,9 +22,9 @@ verification; OrbStack was not required for the accepted result.
 | `cargo fmt --all -- --check` | pass | pass | pass | pass |
 | Clippy, all targets, warnings denied | pass | pass | pass | pass |
 | uv-managed Ruff format, Ruff lint, and ty | pass | pass | pass | pass |
-| `cargo test --workspace` | 202 passed | 202 passed | 202 passed | 202 passed |
+| `cargo test --workspace` | 203 passed | 203 passed | 203 passed | 203 passed |
 | C and C++ ABI smoke | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 |
-| Python compatibility suite | 1918 passed | 1918 passed | 1918 passed | 1918 passed |
+| Python compatibility suite | 1920 passed | 1920 passed | 1920 passed | 1920 passed |
 | CLI integration/functional tests | 16 passed | 16 passed | 16 passed | 16 passed |
 | CLI command smoke | pass | pass | pass | pass |
 | 1.0.0 wheel tag | `win_amd64` | `manylinux_2_35_x86_64` | `macosx_11_0_arm64` | `manylinux_2_35_aarch64` |
@@ -32,10 +32,9 @@ verification; OrbStack was not required for the accepted result.
 | isolated wheel import | pass | pass | pass | pass |
 
 Python warnings are expected upstream deprecation and roadmark-loop warnings:
-68 in a normal single-process run, including the final Kiri run. Kiri used a
-single pytest worker for the final native compatibility run because the
-compatibility tests mutate the process-global `VersionBase`; higher xdist worker
-counts can cause cross-test state coupling. There were no failures.
+the current merged suite reports 71 in a normal single-process run. The
+compatibility tests mutate the process-global `VersionBase`, so higher xdist
+worker counts can cause cross-test state coupling. There were no failures.
 
 The `1.0.0` release/tooling pass on 2026-12-31 revalidated Ruff/ty, Rust tests,
 Python compatibility, and wheel metadata on all four targets. Kiri also built

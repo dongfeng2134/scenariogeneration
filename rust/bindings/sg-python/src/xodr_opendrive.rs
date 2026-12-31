@@ -1088,14 +1088,23 @@ impl PyRoad {
         slf: &Bound<'py, Self>,
         signal: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, Self>> {
-        let items: Vec<Bound<'_, PyAny>> = if let Ok(list) = signal.cast::<PyList>() {
-            list.iter().collect()
-        } else {
-            vec![signal.clone()]
-        };
+        let (items, is_list): (Vec<Bound<'_, PyAny>>, bool) =
+            if let Ok(list) = signal.cast::<PyList>() {
+                (list.iter().collect(), true)
+            } else {
+                (vec![signal.clone()], false)
+            };
         let kinds = items
             .iter()
-            .map(road_signal_kind_from_any)
+            .map(|item| {
+                road_signal_kind_from_any(item).map_err(|error| {
+                    if is_list {
+                        PyTypeError::new_err("signal contains elements that are not of type Signal")
+                    } else {
+                        error
+                    }
+                })
+            })
             .collect::<PyResult<Vec<_>>>()?;
         let py = slf.py();
         let mut pyroad = slf.borrow_mut();

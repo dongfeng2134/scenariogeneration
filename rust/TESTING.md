@@ -11,7 +11,7 @@ every CLI test invokes the compiled `scenariogeneration` binary.
 | Rust unit tests | `rust/crates/sg-engine/src/**/tests` | Domain rules, XML formatting, validation, version gates |
 | Rust integration tests | `rust/crates/sg-engine/tests/` | OpenSCENARIO/OpenDRIVE model, readers, generator, validation |
 | CLI functional tests | `rust/crates/sg-cli/tests/` | Commands, stdin/stdout, JSON, exit codes, archive/install behavior |
-| Python compatibility tests | `rust/bindings/sg-python/tests/upstream/` | 1918 API/behavior/regression cases against the native extension |
+| Python compatibility tests | `rust/bindings/sg-python/tests/upstream/` | 1920 API/behavior/regression cases against the native extension |
 | Python example fixtures | `rust/bindings/sg-python/tests/examples/` | Geometry, junction, roadmark, and scenario regression graphs |
 | C ABI tests | `rust/bindings/sg-ffi/src/lib.rs` tests + `tests/header_smoke.*` | ABI status codes, handles, headers, linking |
 | Release packaging tests | `rust/scripts/test_package_release.py` + CI `smoke_cli.py` | Archive layout, modes, checksums, packaged CLI behavior |

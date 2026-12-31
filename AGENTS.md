@@ -122,7 +122,7 @@ uv run --no-sync python `
 uv run --no-sync python rust/bindings/sg-python/tests/smoke.py
 ```
 
-Expected compatibility result: `1918 passed` with 68 known warnings.
+Expected compatibility result: `1920 passed` with 71 known warnings.
 
 ### Wheel and release artifacts
 

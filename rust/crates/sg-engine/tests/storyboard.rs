@@ -125,6 +125,32 @@ fn event_maneuver_and_act_round_trip() {
 }
 
 #[test]
+fn event_without_start_trigger_is_optional_after_open_scenario_1_0() {
+    let dynamics = TransitionDynamics::new(
+        DynamicsShapes::linear(),
+        DynamicsDimension::rate(),
+        NumericValue::number(3.0),
+        None,
+    );
+    let mut event = Event::new("event", Priority::override_priority(), None);
+    event.add_action(
+        "speed",
+        ActionBody::Private(Box::new(PrivateAction::AbsoluteSpeed(
+            AbsoluteSpeedAction::new(NumericValue::number(10.0), dynamics),
+        ))),
+    );
+    assert!(event.trigger().is_none());
+
+    let xml = event.to_xml(OpenScenarioVersion::latest()).unwrap();
+    let parsed = Event::parse_xml(&xml, OpenScenarioVersion::latest()).unwrap();
+    assert_eq!(parsed, event);
+    assert!(parsed.trigger().is_none());
+
+    let error = Event::parse_xml(&xml, OpenScenarioVersion::new(1, 0)).unwrap_err();
+    assert_eq!(error.code(), sg_engine::ErrorCode::XmlStructure);
+}
+
+#[test]
 fn story_and_storyboard_round_trip_with_version_defaults() {
     let mut event = Event::new("event", Priority::parallel(), Some(1));
     event.add_action(

@@ -1158,16 +1158,28 @@ impl Road {
     }
 
     pub fn add_signal(&mut self, signal: RoadSignalKind) -> &mut Self {
-        let mut used: HashSet<String> = self
-            .signals
-            .iter()
-            .filter_map(|item| match item {
-                RoadSignalKind::Signal(signal) => signal.id().map(str::to_owned),
-                RoadSignalKind::Reference(reference) => reference.id().map(str::to_owned),
-            })
-            .collect();
+        let mut used_signals = HashSet::new();
+        let mut used_references = HashSet::new();
+        for item in &self.signals {
+            match item {
+                RoadSignalKind::Signal(signal) => {
+                    if let Some(id) = signal.id() {
+                        used_signals.insert(id.to_owned());
+                    }
+                }
+                RoadSignalKind::Reference(reference) => {
+                    if let Some(id) = reference.id() {
+                        used_references.insert(id.to_owned());
+                    }
+                }
+            }
+        }
         let mut signal = signal;
-        signal.ensure_id(&mut used);
+        if matches!(&signal, RoadSignalKind::Signal(_)) {
+            signal.ensure_id(&mut used_signals);
+        } else {
+            signal.ensure_id(&mut used_references);
+        }
         self.signals.push(signal);
         self
     }
@@ -1518,17 +1530,28 @@ impl OpenDrive {
             }
         }
         if !road.signals.is_empty() {
-            let mut signal_ids: HashSet<String> = self
-                .roads
-                .iter()
-                .flat_map(|road| road.signals.iter())
-                .filter_map(|signal| match signal {
-                    RoadSignalKind::Signal(signal) => signal.id().map(str::to_owned),
-                    RoadSignalKind::Reference(reference) => reference.id().map(str::to_owned),
-                })
-                .collect();
+            let mut signal_ids = HashSet::new();
+            let mut reference_ids = HashSet::new();
+            for signal in self.roads.iter().flat_map(|road| road.signals.iter()) {
+                match signal {
+                    RoadSignalKind::Signal(signal) => {
+                        if let Some(id) = signal.id() {
+                            signal_ids.insert(id.to_owned());
+                        }
+                    }
+                    RoadSignalKind::Reference(reference) => {
+                        if let Some(id) = reference.id() {
+                            reference_ids.insert(id.to_owned());
+                        }
+                    }
+                }
+            }
             for signal in &mut road.signals {
-                signal.ensure_id(&mut signal_ids);
+                if matches!(&*signal, RoadSignalKind::Signal(_)) {
+                    signal.ensure_id(&mut signal_ids);
+                } else {
+                    signal.ensure_id(&mut reference_ids);
+                }
             }
         }
         self.roads.push(road);

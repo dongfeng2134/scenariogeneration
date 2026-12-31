@@ -19,7 +19,7 @@ no capability from a daemon or transport layer.
 The Rust core owns OpenSCENARIO 1.0/1.1/1.2/1.3.1/1.4, OpenDRIVE 1.8/1.9,
 ScenarioGenerator, XML ordering, version rules, warnings, and embedded XSD
 validation. The legacy Python implementation is not part of this branch. The
-1918-case compatibility corpus and graph fixtures live under
+1920-case compatibility corpus and graph fixtures live under
 `rust/bindings/sg-python/tests/` and run only against the compiled Rust
 extension.
 
@@ -35,9 +35,9 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | uv-managed Ruff format, Ruff lint, and ty | passed on all four targets |
 | Rust formatting (`cargo fmt --all -- --check`) | passed on all four targets |
 | Rust Clippy (`--workspace --all-targets -- -D warnings`) | passed on all four targets |
-| `cargo test --manifest-path rust/Cargo.toml --workspace` | 202 passed on all four targets |
+| `cargo test --manifest-path rust/Cargo.toml --workspace` | 203 passed on all four targets |
 | `cargo package -p sg-engine --allow-dirty --offline` | passed as a standalone crate |
-| Python compatibility suite (`run_upstream_pytest.py`) | 1918 passed on all four targets |
+| Python compatibility suite (`run_upstream_pytest.py`) | 1920 passed on all four targets |
 | Native Python smoke (`smoke.py`) | passed |
 | C/C++ header syntax and runtime smoke | C=0, C++=0 on all four targets |
 | CLI integration/functional tests | 16 passed on all four targets |
@@ -48,10 +48,10 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | OpenDRIVE/XOSC regression benchmark | `cargo bench -p sg-engine --bench performance` reports the optimized hot paths |
 | Pretty XML write contract | direct OpenDRIVE writer and Python `write_xml()` smoke assert declaration, indentation, and CDATA |
 
-Python reports 68 expected deprecation/roadmark warnings in a normal
+Python reports 71 expected deprecation/roadmark warnings in a normal
 single-process run, and the final Kiri ARM64 run also used one pytest worker
 because the compatibility suite mutates the process-global `VersionBase`
-(`1918 passed`, 68 warnings); there are no failures.
+(`1920 passed`, 71 warnings); there are no failures.
 
 The `1.0.0` release/tooling pass on 2026-12-31 was rechecked on the same four
 targets. Windows x86_64, WSL x86_64, macOS arm64, and Kiri Linux ARM64 each
@@ -160,7 +160,7 @@ next agent turn.
    cargo test --manifest-path rust/Cargo.toml --workspace
    ```
 
-   Expected: formatting and Clippy succeed; 202 workspace tests pass.
+   Expected: formatting and Clippy succeed; 203 workspace tests pass.
 
 2. Verify the CLI and the three exit-code classes:
 
@@ -218,7 +218,7 @@ next agent turn.
    ```
 
    Expected: Ruff, ty, and packaging tests pass; the compatibility suite reports
-   `1918 passed` with the known 68 upstream warnings; the native smoke passes.
+   `1920 passed` with the known 71 upstream warnings; the native smoke passes.
    The smoke also writes an OpenDRIVE file through `write_xml()` and asserts
    that it remains declaration-bearing, four-space indented XML.
 

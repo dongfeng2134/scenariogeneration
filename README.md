@@ -378,7 +378,7 @@ Core contribution rules:
 
 - Keep `rust/Cargo.toml` as the single product version source.
 - Do not reintroduce a Python runtime implementation or Python fallback.
-- Preserve the 1918-case Python compatibility corpus as a behavioral oracle.
+- Preserve the 1920-case Python compatibility corpus as a behavioral oracle.
 - Declare Python tools and test dependencies in `pyproject.toml` dependency
   groups and lock them with `uv.lock`.
 - Run Rust, Python, release-script, and wheel validation before merging.

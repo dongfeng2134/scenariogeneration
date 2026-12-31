@@ -169,7 +169,7 @@ Publishing configuration.
 
 ## Compatibility test corpus
 
-The Rust branch contains no legacy Python implementation. The 1918-case
+The Rust branch contains no legacy Python implementation. The 1920-case
 compatibility corpus and its road/scenario graph fixtures live under
 `rust/bindings/sg-python/tests/upstream/` and
 `rust/bindings/sg-python/tests/examples/`. The runner explicitly loads the

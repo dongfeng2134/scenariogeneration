@@ -259,10 +259,13 @@ impl Event {
                 .actions
                 .push(Action::parse_xml(&render_node(action)?, version)?);
         }
-        if let Some(trigger) = node
+        let trigger = node
             .children()
-            .find(|child| child.is_element() && child.has_tag_name("StartTrigger"))
-        {
+            .find(|child| child.is_element() && child.has_tag_name("StartTrigger"));
+        if trigger.is_none() && version == OpenScenarioVersion::new(1, 0) {
+            return Err(Error::missing_field("StartTrigger", "Event"));
+        }
+        if let Some(trigger) = trigger {
             event.trigger = Some(Trigger::parse_xml(&render_node(trigger)?, version)?);
         }
         Ok(event)

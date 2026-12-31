@@ -19,7 +19,7 @@ cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D war
 cargo test --manifest-path rust/Cargo.toml --workspace
 ```
 
-Expected: formatting and Clippy succeed, and 202 workspace tests pass.
+Expected: formatting and Clippy succeed, and 203 workspace tests pass.
 
 A default `cargo build --manifest-path rust/Cargo.toml` builds only
 `sg-engine`, `sg-cli`, and `sg-ffi`; it does not invoke PyO3 or require a

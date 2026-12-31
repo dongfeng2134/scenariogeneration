@@ -114,6 +114,6 @@
   CLI plus Skill workflow (ADR-010).
 - **VersionBase**: Historical Python global-version compatibility helper; it
   is emulated inside `sg-python` only.
-- **Compatibility test corpus**: The 1918 behavior tests and graph fixtures
+- **Compatibility test corpus**: The 1920 behavior tests and graph fixtures
   under `rust/bindings/sg-python/tests/`. They run only against the compiled
   Rust extension; no legacy Python implementation is shipped or imported.

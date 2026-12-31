@@ -369,7 +369,7 @@ Python 依赖策略、兼容测试规则，以及自动化开发 Agent 和人工
 
 - `rust/Cargo.toml` 是唯一产品版本源。
 - 不重新引入 Python 运行时实现或 Python fallback。
-- 保留 1918 项 Python 兼容语料作为行为 oracle。
+- 保留 1920 项 Python 兼容语料作为行为 oracle。
 - Python 工具和测试依赖声明在 `pyproject.toml` dependency groups 中，并由
   `uv.lock` 锁定。
 - 合并前完成 Rust、Python、发布脚本和 wheel 验证。

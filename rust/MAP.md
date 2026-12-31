@@ -51,12 +51,12 @@ entry points.
 
 - `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`: passed.
 - `cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings`: passed.
-- `cargo test --manifest-path rust/Cargo.toml --workspace`: 202 tests passed
+- `cargo test --manifest-path rust/Cargo.toml --workspace`: 203 tests passed
   on Windows x86_64, WSL Ubuntu 22.04 x86_64, macOS arm64, and Kiri Debian
   12 ARM64.
 - `cargo package --manifest-path rust/Cargo.toml -p sg-engine --allow-dirty --offline`:
   packaged and verified as a standalone crate.
-- Python compatibility suite: 1918 passed, 68 expected deprecation/roadmark
+- Python compatibility suite: 1920 passed, 71 expected deprecation/roadmark
   warnings on all four targets. Kiri ARM64 used one pytest worker after the final
   native-extension run because the upstream suite mutates the process-global
   `VersionBase`.
