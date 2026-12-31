@@ -1,6 +1,6 @@
 # Cross-platform verification
 
-Verification date: 2026-12-30.
+Verification date: 2026-12-31.
 
 The final Rust workspace, native bindings, wheel layout, and CLI were checked
 on four targets:
@@ -21,13 +21,14 @@ verification; OrbStack was not required for the accepted result.
 | --- | --- | --- | --- | --- |
 | `cargo fmt --all -- --check` | pass | pass | pass | pass |
 | Clippy, all targets, warnings denied | pass | pass | pass | pass |
+| uv-managed Ruff format, Ruff lint, and ty | pass | pass | pass | pass |
 | `cargo test --workspace` | 202 passed | 202 passed | 202 passed | 202 passed |
 | C and C++ ABI smoke | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 | C=0, C++=0 |
 | Python compatibility suite | 1918 passed | 1918 passed | 1918 passed | 1918 passed |
 | CLI integration/functional tests | 16 passed | 16 passed | 16 passed | 16 passed |
 | CLI command smoke | pass | pass | pass | pass |
-| wheel tag | `win_amd64` | `manylinux_2_35_x86_64` | `macosx_11_0_arm64` | `manylinux_2_35_aarch64` |
-| wheel contents | 7 entries, 0 `.py`, 1 `.pyd` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` |
+| 1.0.0 wheel tag | `win_amd64` | `manylinux_2_35_x86_64` | `macosx_11_0_arm64` | `manylinux_2_35_aarch64` |
+| 1.0.0 wheel contents | 7 entries, 0 `.py`, 1 `.pyd` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` | 7 entries, 0 `.py`, 1 `.so` |
 | isolated wheel import | pass | pass | pass | pass |
 
 Python warnings are expected upstream deprecation and roadmark-loop warnings:
@@ -35,6 +36,11 @@ Python warnings are expected upstream deprecation and roadmark-loop warnings:
 single pytest worker for the final native compatibility run because the
 compatibility tests mutate the process-global `VersionBase`; higher xdist worker
 counts can cause cross-test state coupling. There were no failures.
+
+The `1.0.0` release/tooling pass on 2026-12-31 revalidated Ruff/ty, Rust tests,
+Python compatibility, and wheel metadata on all four targets. Kiri also built
+a `manylinux_2_35_aarch64` wheel from the `77f925c` tree; the Windows, WSL, and
+macOS checks ran on the same commit.
 
 The WSL `cargo package -p sg-engine --allow-dirty --offline` check also passed,
 confirming that the core package builds from its own Rust files and embedded
@@ -118,12 +124,14 @@ command.
 
 ## Automated CI and release boundary
 
-`.github/workflows/ci.yml` runs formatting, Clippy, Rust tests, and the Python
-compatibility suite natively on Windows x86_64, Linux x86_64, Linux ARM64, and
-macOS arm64 without uploading release artifacts. `.github/workflows/release.yml`
-runs only for a `v*` tag or manual `publish_release=true`, builds versioned
-wheels and CLI/FFI archives, smoke-tests the packaged CLI, and assembles the
-Skill archives, `sg-engine` crate, and `SHA256SUMS`. A `v*` tag creates or
-updates the GitHub Release. This record plus CI proves local artifacts and the
-release layout; PyPI publication remains opt-in through repository-side Trusted
-Publishing configuration, and signed installers/notarization are not claimed.
+`.github/workflows/ci.yml` uses `setup-uv` and runs Rust formatting, Clippy,
+Ruff format/lint, ty, Rust tests, and the Python compatibility suite natively
+on Windows x86_64, Linux x86_64, Linux ARM64, and macOS arm64 without uploading
+release artifacts. `.github/workflows/release.yml` runs only for a `v*` tag or
+manual `publish_release=true`, uses uv for Python/maturin steps, builds
+versioned wheels and CLI/FFI archives, smoke-tests the packaged CLI, and
+assembles the Skill archives, `sg-engine` crate, and `SHA256SUMS`. A `v*` tag
+creates or updates the GitHub Release. This record plus CI proves local
+artifacts and the release layout; PyPI publication remains opt-in through
+repository-side Trusted Publishing configuration, and signed
+installers/notarization are not claimed.

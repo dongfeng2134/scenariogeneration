@@ -60,6 +60,9 @@ entry points.
   warnings on all four targets. Kiri ARM64 used one pytest worker after the final
   native-extension run because the upstream suite mutates the process-global
   `VersionBase`.
+- Ruff format/lint and ty pass through uv-managed environments on all four
+  targets; the `1.0.0` wheels report `Version: 1.0.0` on Windows x86_64,
+  Linux x86_64, Linux ARM64, and macOS arm64.
 - Native Python smoke: passed.
 - C/C++ header syntax checks and runtime smoke executables: exit 0 on all four
   targets.

@@ -32,6 +32,7 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 
 | Check | Final result |
 | --- | --- |
+| uv-managed Ruff format, Ruff lint, and ty | passed on all four targets |
 | Rust formatting (`cargo fmt --all -- --check`) | passed on all four targets |
 | Rust Clippy (`--workspace --all-targets -- -D warnings`) | passed on all four targets |
 | `cargo test --manifest-path rust/Cargo.toml --workspace` | 202 passed on all four targets |
@@ -41,7 +42,7 @@ Linux ARM64. Tool versions and reproduction commands are recorded in
 | C/C++ header syntax and runtime smoke | C=0, C++=0 on all four targets |
 | CLI integration/functional tests | 16 passed on all four targets |
 | CLI command smoke (`version`, generate, validate, validate-many, skill install, inspect, format) | passed on all four targets |
-| maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
+| `1.0.0` maturin wheel inventory | 7 entries, 0 `.py`, 1 native extension on every target |
 | isolated wheel import outside repository | passed on all four targets |
 | Agent Skill content and reference links | present, mutually consistent, and exercised with CLI scenarios |
 | OpenDRIVE/XOSC regression benchmark | `cargo bench -p sg-engine --bench performance` reports the optimized hot paths |
@@ -51,6 +52,11 @@ Python reports 68 expected deprecation/roadmark warnings in a normal
 single-process run, and the final Kiri ARM64 run also used one pytest worker
 because the compatibility suite mutates the process-global `VersionBase`
 (`1918 passed`, 68 warnings); there are no failures.
+
+The `1.0.0` release/tooling pass on 2026-12-31 was rechecked on the same four
+targets. Windows x86_64, WSL x86_64, macOS arm64, and Kiri Linux ARM64 each
+passed Ruff/ty, Rust tests, Python compatibility, and wheel metadata checks;
+the wheel `METADATA` reported `Version: 1.0.0`.
 
 ## Performance verification
 
@@ -114,16 +120,18 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 ## Distribution and Skill installation
 
 The distribution design is documented in [RELEASE.md](RELEASE.md).
-`.github/workflows/ci.yml` runs verification tests on pushes/PRs without
-uploading release artifacts. `.github/workflows/release.yml` builds artifacts
-only for a pushed `v*` tag or a manual dispatch with `publish_release=true`:
-it runs the four-platform matrix, builds Python wheels, CLI archives, C/C++
-FFI archives, standalone Skill archives, and the `sg-engine` crate, generates
-`SHA256SUMS`, and creates or updates the GitHub Release. `publish_release=false`
-skips the entire build. PyPI publishing is optional through Trusted Publishing
-when `PUBLISH_PYPI=true` and the repository controls the `scenariogeneration`
-PyPI project; otherwise distribute wheels through an internal index or the
-GitHub Release assets.
+`.github/workflows/ci.yml` uses `setup-uv` and runs Rust formatting, Clippy,
+Ruff format/lint, ty, Rust tests, and the Python compatibility suite on
+pushes/PRs without uploading release artifacts.
+`.github/workflows/release.yml` builds artifacts only for a pushed `v*` tag or
+a manual dispatch with `publish_release=true`: it runs the four-platform
+matrix, builds Python wheels with uv/maturin, CLI archives, C/C++ FFI archives,
+standalone Skill archives, and the `sg-engine` crate, generates `SHA256SUMS`,
+and creates or updates the GitHub Release. `publish_release=false` skips the
+entire build. PyPI publishing is optional through Trusted Publishing when
+`PUBLISH_PYPI=true` and the repository controls the `scenariogeneration` PyPI
+project; otherwise distribute wheels through an internal index or the GitHub
+Release assets.
 
 The CLI embeds the runtime Skill files and supports:
 
