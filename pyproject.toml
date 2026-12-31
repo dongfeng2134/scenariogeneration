@@ -1,57 +1,69 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
-
-
-[tool.setuptools]
-packages=["scenariogeneration","scenariogeneration.xosc","scenariogeneration.xodr"]
-include-package-data = true
-
-[tool.setuptools.package-data]
-scenariogeneration = ["schemas/**/*.xsd"]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
 [project]
-name = "scenariogeneration" # REQUIRED, is the only field that cannot be marked as dynamic.
-dynamic = ["dependencies"]
-
-version = "0.16.7"
+name = "scenariogeneration"
+dynamic = ["version"]
 description = "Generation of OpenSCENARIO and OpenDRIVE xml files"
-
 readme = "README.md"
-
 requires-python = ">=3.9"
-
-# https://packaging.python.org/en/latest/specifications/core-metadata/#license-expression
 license = "MPL-2.0"
-license-files = ["LICENSE", "AUTHORS"]
-
+license-files = ["LICENSE"]
 keywords = ["OpenDRIVE", "OpenSCENARIO", "xml"]
 authors = [{ name = "M. Andersson, I. Natale, A. Tingberg", email = "andmika@gmail.com" }]
-
 classifiers = [
-    "Development Status :: 4 - Beta",
-
+    "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
-    "Operating System :: OS Independent",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
 ]
-[tool.setuptools.dynamic]
-dependencies = {file=["requirements.txt"]}
 
-[tool.black]
+[tool.maturin]
+manifest-path = "rust/bindings/sg-python/Cargo.toml"
+bindings = "pyo3"
+module-name = "scenariogeneration"
+extension-layout = "top-level"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+quality = [
+    "pytest",
+    "ruff==0.17.8",
+    "ty==1.5.0",
+]
+test = [
+    "lxml",
+    "numpy",
+    "pyclothoids",
+    "pytest",
+    "scipy",
+    "xmlschema>=3.3.1,!=4.0.0,!=4.0.1",
+]
+
+[tool.ruff]
 line-length = 79
+target-version = "py39"
 
-[tool.isort]
-atomic = true
-profile = "black"
-known_first_party = ["black"]
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF"]
 
-[tool.pylint]
-disable = [
-    "invalid-name",
-    "too-many-positional-arguments",
-    "too-many-arguments"
+[tool.ruff.lint.per-file-ignores]
+"rust/bindings/sg-python/tests/examples/**/*.py" = ["ALL"]
+"rust/bindings/sg-python/tests/upstream/**/*.py" = ["ALL"]
+
+[tool.ty.src]
+exclude = [
+    "rust/bindings/sg-python/tests/examples",
+    "rust/bindings/sg-python/tests/upstream",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["rust/bindings/sg-python/tests/upstream"]

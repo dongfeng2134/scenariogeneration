@@ -1,0 +1,231 @@
+name: Rust release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Build artifacts and create/update the GitHub Release"
+        type: boolean
+        default: false
+      publish_pypi:
+        description: "Publish wheels through PyPI Trusted Publishing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  preflight:
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Test release packaging scripts
+        run: uv run --isolated --no-project --python 3.12 python rust/scripts/test_package_release.py -v
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version="$(uv run --isolated --no-project --python 3.12 python rust/scripts/package_release.py version)"
+          test "v${version}" = "${GITHUB_REF_NAME}"
+
+  package:
+    needs: preflight
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: win-x86_64
+          - runner: ubuntu-22.04
+            platform: linux-x86_64
+          - runner: ubuntu-22.04-arm
+            platform: linux-aarch64
+          - runner: macos-15
+            platform: macos-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Build Python wheel
+        run: >-
+          uv run --isolated --no-project --python 3.12
+          --with maturin==1.17.3
+          maturin build --profile dist --locked --out dist/wheels
+      - name: Build CLI and C ABI
+        run: |
+          cargo build --manifest-path rust/Cargo.toml --locked --profile dist -p sg-cli
+          cargo build --manifest-path rust/Cargo.toml --locked --profile dist -p sg-ffi
+      - name: Package CLI and C ABI archives
+        run: >-
+          uv run --isolated --no-project --python 3.12
+          python rust/scripts/package_release.py package
+          --platform ${{ matrix.platform }}
+          --build-dir rust/target/dist
+          --output dist/native
+      - name: Smoke-test packaged CLI
+        run: >-
+          uv run --isolated --no-project --python 3.12
+          python rust/scripts/smoke_cli.py
+          --platform ${{ matrix.platform }}
+          --build-dir rust/target/dist
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: sg-wheel-${{ matrix.platform }}
+          path: dist/wheels/*.whl
+          if-no-files-found: error
+      - name: Upload CLI and C ABI archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: sg-native-${{ matrix.platform }}
+          path: dist/native/*
+          if-no-files-found: error
+
+  bundle:
+    needs: package
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sg-wheel-*
+          merge-multiple: true
+          path: dist
+      - name: Download native archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sg-native-*
+          merge-multiple: true
+          path: dist
+      - name: Package Agent Skill archives
+        run: >-
+          uv run --isolated --no-project --python 3.12
+          python rust/scripts/package_release.py skill --output dist
+      - name: Package Rust source crate
+        run: |
+          cargo package --manifest-path rust/Cargo.toml -p sg-engine --locked
+          uv run --isolated --no-project --python 3.12 \
+            python rust/scripts/package_release.py crate --output dist
+      - name: Generate SHA256SUMS
+        run: >-
+          uv run --isolated --no-project --python 3.12
+          python rust/scripts/package_release.py checksums --output dist
+      - name: Upload complete release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenariogeneration-dist
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: bundle
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: scenariogeneration-dist
+          path: dist
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(uv run --isolated --no-project --python 3.12 python rust/scripts/package_release.py version)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            tag="${GITHUB_REF_NAME}"
+          else
+            tag="v${version}"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            gh release create "$tag" dist/* \
+              --verify-tag \
+              --title "scenariogeneration ${version}" \
+              --generate-notes
+          else
+            gh release create "$tag" dist/* \
+              --target "${GITHUB_SHA}" \
+              --title "scenariogeneration ${version}" \
+              --generate-notes
+          fi
+
+  publish-pypi:
+    needs: package
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') &&
+      vars.PUBLISH_PYPI == 'true') ||
+      (github.event_name == 'workflow_dispatch' &&
+      inputs.publish_release && inputs.publish_pypi)
+    runs-on: ubuntu-22.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/scenariogeneration
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Download wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sg-wheel-*
+          merge-multiple: true
+          path: dist
+      - name: Publish wheels to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist

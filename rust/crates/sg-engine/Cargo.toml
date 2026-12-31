@@ -1,0 +1,17 @@
+[package]
+name = "sg-engine"
+description = "Pure Rust engine for OpenSCENARIO and OpenDRIVE generation and validation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+quick-xml.workspace = true
+roxmltree.workspace = true
+xsd-schema = { version = "0.4.1", features = ["xsd11"] }
+
+[[bench]]
+name = "performance"
+harness = false

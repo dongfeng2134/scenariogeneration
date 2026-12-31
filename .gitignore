@@ -1,11 +1,21 @@
 build/
+target/
+dist/
 .venv/
 *venv/
+.ruff_cache/
+.pytest_cache/
 *.egg
 *.egg-info
 *.idea
+__pycache__/
 *.pyc
 *.pyo
 *.xodr
 *.xosc
 .vscode
+.codegraph/
+
+# Skill evaluation fixtures are source inputs, not generated scenarios.
+!skills/scenariogeneration/evals/files/*.xodr
+!skills/scenariogeneration/evals/files/*.xosc

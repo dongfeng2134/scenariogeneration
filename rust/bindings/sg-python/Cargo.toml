@@ -1,0 +1,19 @@
+[package]
+name = "sg-python"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "scenariogeneration"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+pyo3 = { workspace = true, features = ["extension-module", "abi3-py39", "multiple-pymethods"] }
+sg-engine = { path = "../../crates/sg-engine" }
+
+[build-dependencies]
+pyo3-build-config = "0.30.1"
