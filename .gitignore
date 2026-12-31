@@ -3,6 +3,8 @@ target/
 dist/
 .venv/
 *venv/
+.ruff_cache/
+.pytest_cache/
 *.egg
 *.egg-info
 *.idea

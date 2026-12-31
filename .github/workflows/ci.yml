@@ -37,15 +37,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
-      - name: Test release packaging scripts
-        run: python rust/scripts/test_package_release.py -v
-      - name: Check Python formatting
+          enable-cache: true
+      - name: Create Python quality environment
         run: |
-          python -m pip install black
-          python -m black --check rust/scripts rust/bindings/sg-python/tests
+          uv venv .venv --python 3.12
+          uv pip install --python .venv --exact \
+            "ruff==0.17.8" "ty==1.5.0" pytest
+      - name: Test release packaging scripts
+        run: uv run --no-sync python rust/scripts/test_package_release.py -v
+      - name: Check Python formatting
+        run: uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
+      - name: Lint Python
+        run: uv run --no-sync ruff check .
+      - name: Type-check Python
+        run: uv run --no-sync ty check
       - name: Check Rust formatting
         run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
       - name: Clippy
@@ -73,14 +81,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: true
       - name: Run Rust workspace tests
         run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
-      - name: Install Python compatibility dependencies
-        run: python -m pip install pytest -r requirements.txt
+      - name: Create Python compatibility environment
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv pytest -r requirements.txt
       - name: Build native Python extension for tests
         run: cargo build --manifest-path rust/Cargo.toml --locked -p sg-python
       - name: Run Python compatibility suite
-        run: python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+        run: uv run --no-sync python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider

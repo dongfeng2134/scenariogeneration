@@ -1,7 +1,7 @@
 # Handoff
 
-Status: ready for human acceptance. Migration, distribution, and test cleanup
-updated on 2026-12-31.
+Status: ready for human acceptance. Version `1.0.0` release preparation,
+distribution, and Python quality tooling updated on 2026-12-31.
 
 The repository now has one pure-Rust engine, three language front doors, and a
 deterministic CLI:
@@ -96,7 +96,7 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 ## Artifacts produced during verification
 
 - PyO3 extension: `rust/target/debug/scenariogeneration.dll`
-- release wheel: `dist/scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl`
+- release wheel: `dist/scenariogeneration-1.0.0-cp39-abi3-win_amd64.whl`
 - macOS wheel: `macosx_11_0_arm64` tag, 7 entries, 0 `.py`, 1 `.so`
 - WSL wheel: `manylinux_2_35_x86_64` tag, 7 entries, 0 `.py`, 1 `.so`
 - Kiri ARM64 wheel: `manylinux_2_35_aarch64` tag, 7 entries, 0 `.py`, 1 `.so`
@@ -105,7 +105,7 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 - CLI executable: `rust/target/debug/scenariogeneration` (`scenariogeneration.exe`
   on Windows)
 - Agent Skill: `skills/scenariogeneration/SKILL.md`
-- Standalone Skill archives: `scenariogeneration-skill-0.16.7.zip` and `.tar.gz`
+- Standalone Skill archives: `scenariogeneration-skill-1.0.0.zip` and `.tar.gz`
 - Standard release bundle (ignored locally, uploaded by CI): `dist/`
 - Public headers:
   - `rust/bindings/sg-ffi/include/sg/sg.h`
@@ -195,26 +195,31 @@ next agent turn.
    Expected: packaging succeeds and the standalone crate verification builds
    from the packaged files without the Python package tree.
 
-5. Verify Python compatibility:
+5. Verify Python formatting, lint, types, packaging, and compatibility:
 
    ```powershell
+   uv venv .venv --python 3.12
+   uv pip install --python .venv --exact ruff==0.17.8 ty==1.5.0 pytest
+   uv pip install --python .venv -r requirements.txt
+   uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
+   uv run --no-sync ruff check .
+   uv run --no-sync ty check
+   uv run --no-sync python rust/scripts/test_package_release.py -v
    cargo build --manifest-path rust/Cargo.toml -p sg-python
-   uv run --isolated --no-project --python 3.12 --with pytest `
-     --with-requirements requirements.txt `
-     python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
-   uv run --isolated --no-project --python 3.12 `
-     --with-requirements requirements.txt `
-     python rust/bindings/sg-python/tests/smoke.py
+   uv run --no-sync python `
+     rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+   uv run --no-sync python rust/bindings/sg-python/tests/smoke.py
    ```
 
-   Expected: `1918 passed` (with the known 68 upstream warnings) and the native
-   smoke passes. The smoke also writes an OpenDRIVE file through `write_xml()`
-   and asserts that it remains declaration-bearing, four-space indented XML.
+   Expected: Ruff, ty, and packaging tests pass; the compatibility suite reports
+   `1918 passed` with the known 68 upstream warnings; the native smoke passes.
+   The smoke also writes an OpenDRIVE file through `write_xml()` and asserts
+   that it remains declaration-bearing, four-space indented XML.
 
 6. Build and inspect the pure-native wheel:
 
    ```powershell
-   uv run --isolated --no-project --python 3.12 --with maturin `
+   uv run --isolated --no-project --python 3.12 --with maturin==1.17.3 `
      maturin build --profile dist --out dist
    ```
 

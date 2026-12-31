@@ -611,7 +611,6 @@ class TestSucSuc:
 
 
 class TestAdjustablePlanView:
-
     @pytest.fixture
     def roads_suc_pre(self):
         """-pre->|-adjustable->|-suc->"""

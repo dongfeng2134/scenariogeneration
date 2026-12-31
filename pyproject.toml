@@ -13,7 +13,7 @@ license-files = ["LICENSE", "AUTHORS"]
 keywords = ["OpenDRIVE", "OpenSCENARIO", "xml"]
 authors = [{ name = "M. Andersson, I. Natale, A. Tingberg", email = "andmika@gmail.com" }]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
@@ -31,8 +31,22 @@ module-name = "scenariogeneration"
 extension-layout = "top-level"
 python-source = "rust/python"
 
-[tool.black]
+[tool.ruff]
 line-length = 79
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"rust/bindings/sg-python/tests/examples/**/*.py" = ["ALL"]
+"rust/bindings/sg-python/tests/upstream/**/*.py" = ["ALL"]
+
+[tool.ty.src]
+exclude = [
+    "rust/bindings/sg-python/tests/examples",
+    "rust/bindings/sg-python/tests/upstream",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["rust/bindings/sg-python/tests/upstream"]

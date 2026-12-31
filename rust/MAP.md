@@ -43,6 +43,7 @@ entry points.
 | OpenDRIVE adjustment, XOSC XML, validation, and Python snapshot fast paths | done | `rust/crates/sg-engine/src/`, `rust/bindings/sg-python/src/` |
 | Lightweight Rust performance regression benchmark | done | `rust/crates/sg-engine/benches/performance.rs` |
 | Versioned release archives, embedded Skill installer, and split CI/release pipeline | done | `rust/scripts/package_release.py`, `rust/RELEASE.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
+| uv-managed Python tooling with Ruff format/lint and ty type checks | done | `pyproject.toml`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 | Four-platform verification record | done | `rust/CROSS_PLATFORM.md` |
 | Documentation and handoff | done | `rust/*.md`, root `README.md` |
 
@@ -77,8 +78,11 @@ entry points.
 - Release packaging uses the Cargo workspace as the single version source,
   emits per-platform
   CLI/FFI archives, `cp39-abi3` wheels, standalone Skill archives,
-  `sg-engine-0.16.7.crate`, and `SHA256SUMS`; `skill install` installs the
+  `sg-engine-1.0.0.crate`, and `SHA256SUMS`; `skill install` installs the
   embedded runtime Skill for Codex, Claude, or an explicit destination.
+- Python tooling uses uv-managed environments, Ruff formatting/lint, and ty;
+  all Python files are format-checked while the preserved upstream
+  compatibility fixtures remain exempt from lint/type rewriting.
 - Dependency graph uses one `quick-xml` and one `roxmltree` version; the
   `write_xml(prettyprint=True)` contract is covered by formatting/CDATA tests
   and Python smoke.

@@ -2,7 +2,7 @@
 
 `rust/Cargo.toml`'s `[workspace.package] version` is the single version source
 for every product artifact; `pyproject.toml` uses Maturin's
-`dynamic = ["version"]`. A release tag such as `v0.16.7` builds and verifies:
+`dynamic = ["version"]`. A release tag such as `v1.0.0` builds and verifies:
 
 - Python `cp39-abi3` wheels for Windows x64, Linux x64, Linux ARM64, and
   macOS arm64;
@@ -23,13 +23,15 @@ internal package index under the `scenariogeneration` name:
 
 ```powershell
 pip install scenariogeneration
+# or, with uv:
+uv pip install scenariogeneration
 ```
 
 Otherwise, distribute the GitHub Release assets directly and install the
 matching wheel:
 
 ```powershell
-pip install scenariogeneration-0.16.7-cp39-abi3-win_amd64.whl
+pip install scenariogeneration-1.0.0-cp39-abi3-win_amd64.whl
 ```
 
 Supported wheel tags:
@@ -49,17 +51,17 @@ Extract the CLI archive for the current platform and place its `bin/`
 directory on `PATH`:
 
 ```text
-scenariogeneration-cli-0.16.7-win-x86_64.zip
-scenariogeneration-cli-0.16.7-linux-x86_64.tar.gz
-scenariogeneration-cli-0.16.7-linux-aarch64.tar.gz
-scenariogeneration-cli-0.16.7-macos-arm64.tar.gz
+scenariogeneration-cli-1.0.0-win-x86_64.zip
+scenariogeneration-cli-1.0.0-linux-x86_64.tar.gz
+scenariogeneration-cli-1.0.0-linux-aarch64.tar.gz
+scenariogeneration-cli-1.0.0-macos-arm64.tar.gz
 ```
 
 On Linux and macOS:
 
 ```bash
-tar -xzf scenariogeneration-cli-0.16.7-linux-x86_64.tar.gz
-export PATH="$PWD/scenariogeneration-cli-0.16.7-linux-x86_64/bin:$PATH"
+tar -xzf scenariogeneration-cli-1.0.0-linux-x86_64.tar.gz
+export PATH="$PWD/scenariogeneration-cli-1.0.0-linux-x86_64/bin:$PATH"
 scenariogeneration version --json
 ```
 
@@ -95,7 +97,7 @@ fails clearly. With `--force`, the managed `SKILL.md` and `references/` files
 are updated. An installed or updated Skill is available on the next agent
 turn.
 
-The standalone `scenariogeneration-skill-0.16.7.zip` and `.tar.gz` archives
+The standalone `scenariogeneration-skill-1.0.0.zip` and `.tar.gz` archives
 contain a top-level `scenariogeneration/` directory. Extract that directory
 into `~/.codex/skills`, `~/.claude/skills`, or the corresponding configured
 skills directory when the CLI is not installed.
@@ -114,7 +116,7 @@ python "$codexHome\skills\.system\skill-installer\scripts\install-skill-from-git
 Each FFI archive contains:
 
 ```text
-scenariogeneration-ffi-0.16.7-<platform>/
+scenariogeneration-ffi-1.0.0-<platform>/
   include/sg/sg.h
   include/sg/sg.hpp
   lib/...
@@ -138,7 +140,7 @@ version.
 
 ## Rust
 
-`sg-engine-0.16.7.crate` is the self-contained Rust source package with its
+`sg-engine-1.0.0.crate` is the self-contained Rust source package with its
 embedded XSD files. Use it through a registry, vendored source, or the
 repository:
 
@@ -147,7 +149,7 @@ sg-engine = { git = "https://github.com/dongfeng2134/scenariogeneration", branch
 ```
 
 After publication to a Cargo registry, consumers can depend on the matching
-`sg-engine = "0.16.7"` release.
+`sg-engine = "1.0.0"` release.
 
 ## Verification
 
@@ -161,6 +163,7 @@ sha256sum -c SHA256SUMS
 On Windows, compute `Get-FileHash -Algorithm SHA256 <file>` and compare it
 with the matching line in `SHA256SUMS`.
 
-The repository CI runs formatting, Clippy, Rust tests, the Python compatibility
-suite on all four targets, native CLI smoke tests, archive layout checks, and
-isolated wheel imports before publishing.
+The repository CI runs Rust formatting, Clippy, Rust tests, Ruff formatting
+and lint, ty type checks, the Python compatibility suite on all four targets,
+native CLI smoke tests, archive layout checks, and isolated wheel imports
+before publishing.

@@ -438,7 +438,6 @@ class TestVehicle:
 
 
 class TestPedestrian:
-
     @pytest.fixture()
     def ped(self, bb):
         ped = OSC.Pedestrian(

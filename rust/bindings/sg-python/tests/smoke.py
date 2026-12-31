@@ -23,6 +23,8 @@ def load_extension():
     spec = importlib.util.spec_from_file_location(
         "scenariogeneration", str(library), loader=loader
     )
+    if spec is None:
+        raise RuntimeError(f"cannot create module spec for {library}")
     module = importlib.util.module_from_spec(spec)
     sys.modules["scenariogeneration"] = module
     loader.exec_module(module)
@@ -220,8 +222,7 @@ else:
 xosc.VersionBase().setVersion(minor=2)
 bool_variable = xosc.Variable("v_bool", xosc.ParameterType.boolean, True)
 assert ET.tostring(bool_variable.get_element(), encoding="unicode") == (
-    '<VariableDeclaration name="v_bool" '
-    'variableType="boolean" value="True" />'
+    '<VariableDeclaration name="v_bool" variableType="boolean" value="True" />'
 )
 
 with warnings.catch_warnings(record=True) as caught:
@@ -229,8 +230,7 @@ with warnings.catch_warnings(record=True) as caught:
     legacy_variable = xosc.Variable("v_legacy", xosc.ParameterType.integer, 7)
     legacy_variable_element = legacy_variable.get_element()
 assert ET.tostring(legacy_variable_element, encoding="unicode") == (
-    '<VariableDeclaration name="v_legacy" '
-    'variableType="integer" value="7" />'
+    '<VariableDeclaration name="v_legacy" variableType="integer" value="7" />'
 )
 assert [str(item.message) for item in caught] == [
     "ParameterType.integer is not part of OpenSCENARIO V1.2, "

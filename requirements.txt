@@ -1,3 +1,5 @@
+# Compatibility-suite dependencies. Install with uv, for example:
+# uv pip install --python .venv -r requirements.txt
 numpy
 scipy
 pyclothoids

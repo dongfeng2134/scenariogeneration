@@ -66,7 +66,6 @@ def test_Stochastic():
 
 
 class TestNormalDistribution:
-
     def test_base_no_range(self):
         nd = OSC.NormalDistribution(0, 1)
         prettyprint(nd.get_element())
@@ -107,7 +106,6 @@ class TestNormalDistribution:
 
 
 class TestLogNormalDistribution:
-
     def test_base_no_range(self):
         nd = OSC.LogNormalDistribution(0, 1)
         prettyprint(nd.get_element())

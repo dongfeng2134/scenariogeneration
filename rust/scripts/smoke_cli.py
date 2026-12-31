@@ -7,8 +7,8 @@ import argparse
 import json
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Optional, Sequence
 
 import package_release
 
@@ -18,8 +18,7 @@ def _run(
 ) -> subprocess.CompletedProcess:
     result = subprocess.run(
         [str(cli), *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
         check=False,
     )
@@ -31,7 +30,7 @@ def _run(
     return result
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--platform", choices=package_release.PLATFORMS, required=True

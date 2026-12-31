@@ -81,11 +81,17 @@ cargo build --manifest-path rust/Cargo.toml -p sg-cli
 Python compatibility and wheel checks:
 
 ```bash
+uv venv .venv --python 3.12
+uv pip install --python .venv --exact ruff==0.17.8 ty==1.5.0 pytest
+uv pip install --python .venv -r requirements.txt
+uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
+uv run --no-sync ruff check .
+uv run --no-sync ty check
+uv run --no-sync python rust/scripts/test_package_release.py -v
 cargo build --manifest-path rust/Cargo.toml -p sg-python
-uv run --isolated --no-project --python 3.12 --with pytest \
-  --with-requirements requirements.txt \
-  python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
-uv run --isolated --no-project --python 3.12 --with maturin \
+uv run --no-sync python \
+  rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+uv run --isolated --no-project --python 3.12 --with maturin==1.17.3 \
   maturin build --profile dist --out dist
 ```
 

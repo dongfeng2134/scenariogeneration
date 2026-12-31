@@ -301,3 +301,27 @@ all release jobs, and ordinary pushes upload no release artifacts.
 Consequences: Version bumps update one Cargo value (and `Cargo.lock`), while
 Maturin derives the wheel version from the same metadata. Verification stays
 fast and side-effect free; a release tag is the explicit production trigger.
+
+## ADR-016: 1.0.0 release and uv/Ruff/ty Python tooling
+
+Status: accepted (2026-12-31)
+
+Context: The pure-Rust product has completed migration and cross-platform
+verification, while Python authoring tools were still checked with Black and
+installed through pip. That left the Python tooling inconsistent with the
+project's uv-based workflows and left type checking unenforced.
+
+Decision: Advance the single Cargo workspace version, and therefore every
+Python/CLI/C ABI/crate artifact, from `0.16.7` to `1.0.0`. Remove the Black
+configuration, use uv-managed environments in CI and documentation, format all
+Python files with Ruff, and enforce Ruff lint plus ty type checks on maintained
+scripts and test entrypoints. Preserve the migrated upstream compatibility
+fixtures as a regression oracle: they are format-checked but exempt from
+Ruff lint and ty so duplicate test names, imports, and legacy patterns continue
+to express the original behavior corpus.
+
+Consequences: Version tags such as `v1.0.0` build the full release matrix from
+the same single version source. Python quality checks no longer depend on
+Black or pip, and CI/release scripts run through the same uv toolchain used by
+contributors. The upstream corpus remains stable while maintained Python code
+is linted and type-checked.

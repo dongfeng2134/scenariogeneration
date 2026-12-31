@@ -245,7 +245,6 @@ def test_generate_single_both(dict_of_params, tmpdir):
 
 
 class TestHandleAllPermutation:
-
     @pytest.fixture(name="sg")
     def scenario_generator(self):
         return ScenarioGenerator()
@@ -257,14 +256,12 @@ class TestHandleAllPermutation:
         assert sg.all_permutations == sg.parameters
 
     def test_exclude_permutations_empty_parameters(self, sg):
-
         sg.parameters = []
         sg.excluded_permutations = [{"a": 1}]
         sg.print_permutations()
         assert sg.all_permutations == []
 
     def test_exclude_permutations_exclusion_key_not_present(self, sg):
-
         sg.parameters = [{"a": 1}]
         sg.excluded_permutations = [{"b": 2}]
         sg.print_permutations()
@@ -277,7 +274,6 @@ class TestHandleAllPermutation:
         assert sg.all_permutations == sg.parameters
 
     def test_exclude_permutations_partial_key_match(self, sg):
-
         sg.parameters = [{"a": 1, "b": 2}]
         sg.excluded_permutations = [{"a": 1, "b": 3}]
         sg.print_permutations()

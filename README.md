@@ -34,16 +34,26 @@ cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D war
 # Build the CLI
 cargo build --manifest-path rust/Cargo.toml -p sg-cli
 
-# Build and test the Python extension
+# Python formatting, lint, type checks, packaging tests, and compatibility tests
+uv venv .venv --python 3.12
+uv pip install --python .venv --exact ruff==0.17.8 ty==1.5.0 pytest
+uv pip install --python .venv -r requirements.txt
+uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
+uv run --no-sync ruff check .
+uv run --no-sync ty check
+uv run --no-sync python rust/scripts/test_package_release.py -v
+
 cargo build --manifest-path rust/Cargo.toml -p sg-python
-uv run --isolated --no-project --python 3.12 --with pytest `
-  --with-requirements requirements.txt `
-  python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+uv run --no-sync python `
+  rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
 ```
 
 The Python compatibility suite is the 1918-case behavioral corpus. It loads
 the compiled Rust extension explicitly; there is no Python fallback
-implementation.
+implementation. Ruff format-checks every Python file. Ruff lint and ty check
+the maintained scripts and test entrypoints; the upstream compatibility
+corpus is excluded from those rules so its regression behavior is not rewritten
+for style.
 
 ## CLI
 

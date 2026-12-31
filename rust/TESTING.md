@@ -18,7 +18,10 @@ every CLI test invokes the compiled `scenariogeneration` binary.
 
 The Python compatibility suite is intentionally retained as a regression
 oracle, but it lives under `rust/` and has no reference Python runtime. It is
-not product source code.
+not product source code. Ruff format-checks every Python file. Ruff lint and
+ty check the maintained scripts and test entrypoints; the upstream
+compatibility corpus is excluded from lint/type rules to preserve its original
+test selection and side effects.
 
 ## Required gates
 
@@ -28,23 +31,34 @@ Run from the repository root:
 cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --workspace --locked
-python rust/scripts/test_package_release.py -v
+```
+
+Create the uv-managed Python environment and run the Python quality gates:
+
+```powershell
+uv venv .venv --python 3.12
+uv pip install --python .venv --exact ruff==0.17.8 ty==1.5.0 pytest
+uv pip install --python .venv -r requirements.txt
+uv run --no-sync ruff format --check rust/scripts rust/bindings/sg-python/tests
+uv run --no-sync ruff check .
+uv run --no-sync ty check
+uv run --no-sync python rust/scripts/test_package_release.py -v
 ```
 
 Build and run the Python compatibility suite against the Rust extension:
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --locked -p sg-python
-uv run --isolated --no-project --python 3.12 --with pytest `
-  --with-requirements requirements.txt `
-  python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
+uv run --no-sync python `
+  rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
 ```
 
-`.github/workflows/ci.yml` runs style checks, Rust tests, and the Python
-compatibility suite natively on Windows x86_64, Linux x86_64, Linux ARM64, and
-macOS arm64 without uploading release artifacts. `.github/workflows/release.yml`
-builds and smoke-tests the packaged CLI and wheel only for a `v*` tag or a
-manual dispatch with `publish_release=true`.
+`.github/workflows/ci.yml` runs Rust formatting and Clippy, Ruff formatting and
+lint, ty, Rust tests, and the Python compatibility suite natively on Windows
+x86_64, Linux x86_64, Linux ARM64, and macOS arm64 without uploading release
+artifacts. `.github/workflows/release.yml` builds and smoke-tests the packaged
+CLI and wheel only for a `v*` tag or a manual dispatch with
+`publish_release=true`.
 
 ## UI scope
 

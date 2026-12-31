@@ -261,7 +261,6 @@ ids = [
 
 
 class TestPrivateActionFactory:
-
     @pytest.mark.parametrize(
         "private_action, osc_version",
         private_actions_and_version,
@@ -616,7 +615,6 @@ def test_teleport():
 
 
 class TestRandomRouteAction:
-
     def test_base(self):
         ra = OSC.RandomRouteAction()
         prettyprint(ra.get_element())
@@ -804,7 +802,6 @@ class TestControllerAction:
 
 
 class TestActivateControllerAction:
-
     def test_base(self):
         aca = OSC.ActivateControllerAction(
             True, True, False, True, "some_controller"
@@ -1498,7 +1495,6 @@ class TestTrafficSourceAction:
 
 
 class TestTrafficSinkAction:
-
     @pytest.fixture
     def traffic_sink_action_12(self):
         prop = OSC.Properties()
@@ -1874,7 +1870,6 @@ def make_traffic(kind):
 
 
 class TestTrafficSwarmAction:
-
     @pytest.fixture
     def shared_data(self):
         return (1, 1, 1, 1, 1, "test")

@@ -13,9 +13,9 @@ import shutil
 import sys
 import tarfile
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUST_ROOT = REPO_ROOT / "rust"
@@ -28,8 +28,8 @@ PLATFORMS = ("win-x86_64", "linux-x86_64", "linux-aarch64", "macos-arm64")
 @dataclass(frozen=True)
 class ArchiveEntry:
     name: str
-    source: Optional[Path] = None
-    content: Optional[bytes] = None
+    source: Path | None = None
+    content: bytes | None = None
     mode: int = 0o644
 
 
@@ -117,22 +117,24 @@ def _write_zip(path: Path, entries: Sequence[ArchiveEntry]) -> None:
 def _write_tar_gz(path: Path, entries: Sequence[ArchiveEntry]) -> None:
     temporary = path.with_name(f".{path.name}.tmp")
     try:
-        with temporary.open("wb") as raw:
-            with gzip.GzipFile(
+        with (
+            temporary.open("wb") as raw,
+            gzip.GzipFile(
                 filename="", mode="wb", fileobj=raw, mtime=0
-            ) as compressed:
-                with tarfile.open(fileobj=compressed, mode="w") as archive:
-                    for entry in entries:
-                        data = _entry_bytes(entry)
-                        info = tarfile.TarInfo(entry.name)
-                        info.size = len(data)
-                        info.mode = entry.mode
-                        info.mtime = 0
-                        info.uid = 0
-                        info.gid = 0
-                        info.uname = ""
-                        info.gname = ""
-                        archive.addfile(info, io.BytesIO(data))
+            ) as compressed,
+            tarfile.open(fileobj=compressed, mode="w") as archive,
+        ):
+            for entry in entries:
+                data = _entry_bytes(entry)
+                info = tarfile.TarInfo(entry.name)
+                info.size = len(data)
+                info.mode = entry.mode
+                info.mtime = 0
+                info.uid = 0
+                info.gid = 0
+                info.uname = ""
+                info.gname = ""
+                archive.addfile(info, io.BytesIO(data))
         os.replace(temporary, path)
     finally:
         if temporary.exists():
@@ -146,7 +148,7 @@ def _write_archive(path: Path, entries: Sequence[ArchiveEntry]) -> None:
         _write_tar_gz(path, entries)
 
 
-def _platform_files(platform: str) -> Tuple[str, str, List[str]]:
+def _platform_files(platform: str) -> tuple[str, str, list[str]]:
     if platform == "win-x86_64":
         return (
             "scenariogeneration.exe",
@@ -165,10 +167,10 @@ def package_platform(
     build_dir: Path,
     output_dir: Path,
     version: str,
-) -> List[Path]:
+) -> list[Path]:
     cli_name, suffix, ffi_libraries = _platform_files(platform)
     cli_source = build_dir / cli_name
-    version_file = f"{version}\n".encode("utf-8")
+    version_file = f"{version}\n".encode()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     cli_stem = f"scenariogeneration-cli-{version}-{platform}"
@@ -220,7 +222,7 @@ def package_platform(
     return [cli_archive, ffi_archive]
 
 
-def package_skill(output_dir: Path, version: str) -> List[Path]:
+def package_skill(output_dir: Path, version: str) -> list[Path]:
     if not (SKILL_ROOT / "SKILL.md").is_file():
         raise ValueError(f"skill source is missing: {SKILL_ROOT / 'SKILL.md'}")
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -301,7 +303,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         version = project_version()

@@ -1870,7 +1870,6 @@ class TestMonitor:
 
 
 class TestMonitorDeclarations:
-
     @pytest.fixture(name="monitor")
     def monitor(self):
         return OSC.Monitor("my_monitor", True)

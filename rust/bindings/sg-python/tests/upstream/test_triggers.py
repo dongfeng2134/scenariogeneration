@@ -1145,7 +1145,6 @@ def test_value_condition_factory(valuetrigger):
 
 
 class TestEntityConditionFactory:
-
     def idfn(val):
         return f"EntityTrigger: {val.__class__.__name__}"
 

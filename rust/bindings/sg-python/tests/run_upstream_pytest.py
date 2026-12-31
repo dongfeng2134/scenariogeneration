@@ -6,7 +6,6 @@ import importlib.machinery
 import importlib.util
 import pathlib
 import sys
-import types
 
 import pytest
 
@@ -26,6 +25,8 @@ def load_extension():
     spec = importlib.util.spec_from_file_location(
         "scenariogeneration", str(library), loader=loader
     )
+    if spec is None:
+        raise RuntimeError(f"cannot create module spec for {library}")
     module = importlib.util.module_from_spec(spec)
     sys.modules["scenariogeneration"] = module
     loader.exec_module(module)
