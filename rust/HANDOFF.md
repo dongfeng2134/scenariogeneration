@@ -113,14 +113,17 @@ item code (`0` valid, `1` schema/version-invalid, `2` I/O/XML/engine error).
 
 ## Distribution and Skill installation
 
-The distribution design is documented in [RELEASE.md](RELEASE.md) and
-automated by `.github/workflows/rust.yml`. A pushed `v*` tag runs the native
-compatibility matrix, builds Python wheels, CLI archives, C/C++ FFI archives,
-standalone Skill archives, and the `sg-engine` crate, generates `SHA256SUMS`,
-and creates or updates the GitHub Release. PyPI publishing is optional through
-Trusted Publishing when `PUBLISH_PYPI=true` and the repository controls the
-`scenariogeneration` PyPI project; otherwise distribute wheels through an
-internal index or the GitHub Release assets.
+The distribution design is documented in [RELEASE.md](RELEASE.md).
+`.github/workflows/ci.yml` runs verification tests on pushes/PRs without
+uploading release artifacts. `.github/workflows/release.yml` builds artifacts
+only for a pushed `v*` tag or a manual dispatch with `publish_release=true`:
+it runs the four-platform matrix, builds Python wheels, CLI archives, C/C++
+FFI archives, standalone Skill archives, and the `sg-engine` crate, generates
+`SHA256SUMS`, and creates or updates the GitHub Release. `publish_release=false`
+skips the entire build. PyPI publishing is optional through Trusted Publishing
+when `PUBLISH_PYPI=true` and the repository controls the `scenariogeneration`
+PyPI project; otherwise distribute wheels through an internal index or the
+GitHub Release assets.
 
 The CLI embeds the runtime Skill files and supports:
 
@@ -278,9 +281,10 @@ next agent turn.
   covered by Rust functional tests. See [TESTING.md](TESTING.md) for the UI
   addendum policy.
 - Cross-platform build and test verification is complete for Windows x86_64,
-  WSL Linux x86_64, macOS arm64, and Linux ARM64. `.github/workflows/rust.yml`
-  automates the native compatibility matrix and release bundle; publishing to
-  PyPI still requires repository-side Trusted Publishing configuration.
+  WSL Linux x86_64, macOS arm64, and Linux ARM64. `.github/workflows/ci.yml`
+  runs verification and `.github/workflows/release.yml` builds versioned
+  releases; publishing to PyPI still requires repository-side Trusted
+  Publishing configuration.
 
 ## Documentation index
 

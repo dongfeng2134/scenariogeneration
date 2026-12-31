@@ -40,9 +40,11 @@ uv run --isolated --no-project --python 3.12 --with pytest `
   python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
 ```
 
-CI runs the Rust tests and Python compatibility suite natively on Windows
-x86_64, Linux x86_64, Linux ARM64, and macOS arm64, then builds and
-smoke-tests the packaged CLI and wheel on each target.
+`.github/workflows/ci.yml` runs style checks, Rust tests, and the Python
+compatibility suite natively on Windows x86_64, Linux x86_64, Linux ARM64, and
+macOS arm64 without uploading release artifacts. `.github/workflows/release.yml`
+builds and smoke-tests the packaged CLI and wheel only for a `v*` tag or a
+manual dispatch with `publish_release=true`.
 
 ## UI scope
 

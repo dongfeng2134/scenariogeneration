@@ -136,13 +136,14 @@ builds natively on Windows x86_64, Linux x86_64, Linux ARM64, and macOS arm64,
 runs the Python compatibility suite on every target, smoke-tests each packaged
 CLI, and publishes all release files plus `SHA256SUMS`.
 
-Create a version tag such as `v0.16.7` to trigger the release. The workflow is
-defined in `.github/workflows/rust.yml`. Set the repository variable
-`PUBLISH_PYPI=true` and configure PyPI Trusted Publishing for the `pypi`
-environment only when this repository controls the `scenariogeneration` PyPI
-project; otherwise publish wheels to an internal index or use the GitHub
-Release assets. Full artifact layouts and installation instructions are in
-[RELEASE.md](RELEASE.md).
+Push and pull-request checks live in `.github/workflows/ci.yml` and do not
+package/upload release artifacts. Create a version tag such as `v0.16.7` to
+trigger `.github/workflows/release.yml`; a manual dispatch builds only when
+`publish_release=true`. Set the repository variable `PUBLISH_PYPI=true` and
+configure PyPI Trusted Publishing for the `pypi` environment only when this
+repository controls the `scenariogeneration` PyPI project; otherwise publish
+wheels to an internal index or use the GitHub Release assets. Full artifact
+layouts and installation instructions are in [RELEASE.md](RELEASE.md).
 
 Local release packaging checks:
 

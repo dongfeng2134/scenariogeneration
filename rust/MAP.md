@@ -42,7 +42,7 @@ entry points.
 | Agent Skill with progressive CLI/library references and eval prompts | done | `skills/scenariogeneration/` |
 | OpenDRIVE adjustment, XOSC XML, validation, and Python snapshot fast paths | done | `rust/crates/sg-engine/src/`, `rust/bindings/sg-python/src/` |
 | Lightweight Rust performance regression benchmark | done | `rust/crates/sg-engine/benches/performance.rs` |
-| Versioned release archives, embedded Skill installer, and native CI/release pipeline | done | `rust/scripts/package_release.py`, `rust/RELEASE.md`, `.github/workflows/rust.yml` |
+| Versioned release archives, embedded Skill installer, and split CI/release pipeline | done | `rust/scripts/package_release.py`, `rust/RELEASE.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 | Four-platform verification record | done | `rust/CROSS_PLATFORM.md` |
 | Documentation and handoff | done | `rust/*.md`, root `README.md` |
 

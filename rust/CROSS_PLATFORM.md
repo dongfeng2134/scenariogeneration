@@ -112,10 +112,12 @@ command.
 
 ## Automated CI and release boundary
 
-`.github/workflows/rust.yml` runs the same check set natively on Windows
-x86_64, Linux x86_64, Linux ARM64, and macOS arm64, builds versioned wheels
-and CLI/FFI archives, smoke-tests the packaged CLI, and assembles the Skill
-archives, `sg-engine` crate, and `SHA256SUMS`. A `v*` tag creates or updates
-the GitHub Release. This record plus CI proves local artifacts and the release
-layout; PyPI publication remains opt-in through repository-side Trusted
+`.github/workflows/ci.yml` runs formatting, Clippy, Rust tests, and the Python
+compatibility suite natively on Windows x86_64, Linux x86_64, Linux ARM64, and
+macOS arm64 without uploading release artifacts. `.github/workflows/release.yml`
+runs only for a `v*` tag or manual `publish_release=true`, builds versioned
+wheels and CLI/FFI archives, smoke-tests the packaged CLI, and assembles the
+Skill archives, `sg-engine` crate, and `SHA256SUMS`. A `v*` tag creates or
+updates the GitHub Release. This record plus CI proves local artifacts and the
+release layout; PyPI publication remains opt-in through repository-side Trusted
 Publishing configuration, and signed installers/notarization are not claimed.

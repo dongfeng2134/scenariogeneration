@@ -155,11 +155,15 @@ and the Cargo workspace share one product version. Native CLI and FFI
 archives are emitted per operating system and CPU architecture; Python uses
 standard `cp39-abi3-<platform>` wheels.
 
-`.github/workflows/rust.yml` runs Rust verification, the Python compatibility
-suite natively on Windows x86_64, Linux x86_64, Linux ARM64, and macOS arm64,
-then builds and smoke-tests the packaged CLI and wheel on each target. The
-bundle job adds Skill archives, the `.crate`, and checksums. Pushing a `v*` tag
-publishes one GitHub Release; PyPI publication is gated by repository Trusted
+`.github/workflows/ci.yml` is the verification workflow for pushes and pull
+requests: formatting, Clippy, Rust tests, the Python compatibility suite, and
+test-only native-extension builds. It uploads no release artifacts.
+
+`.github/workflows/release.yml` is the artifact/release workflow. It runs only
+for `v*` tags or a manual dispatch with `publish_release=true`, builds and
+smoke-tests the packaged CLI and wheel on all four native targets, and bundles
+Skill archives, the `.crate`, and checksums. The workflow creates/updates the
+GitHub Release; PyPI publication is separately gated by repository Trusted
 Publishing configuration.
 
 ## Compatibility test corpus

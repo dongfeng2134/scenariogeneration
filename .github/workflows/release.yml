@@ -1,24 +1,13 @@
-name: Rust CI and release
+name: Rust release
 
 on:
   push:
-    branches:
-      - Rust
-      - main
     tags:
       - "v*"
-  pull_request:
-    paths:
-      - ".github/workflows/rust.yml"
-      - "rust/**"
-      - "skills/**"
-      - "pyproject.toml"
-      - "requirements.txt"
-      - "README.md"
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Create or update the GitHub Release for this version"
+        description: "Build artifacts and create/update the GitHub Release"
         type: boolean
         default: false
       publish_pypi:
@@ -30,81 +19,37 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: rust-release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  verify:
+  preflight:
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Test release packaging scripts
         run: python rust/scripts/test_package_release.py -v
-      - name: Check Python formatting
-        run: |
-          python -m pip install black
-          python -m black --check rust/scripts rust/bindings/sg-python/tests
       - name: Verify tag matches package version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           version="$(python rust/scripts/package_release.py version)"
           test "v${version}" = "${GITHUB_REF_NAME}"
-      - name: Check formatting
-        run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
-      - name: Clippy
-        run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
-      - name: Rust tests
-        run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
-      - name: Verify self-contained crate package
-        run: cargo package --manifest-path rust/Cargo.toml -p sg-engine --locked
-
-  python-compat:
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: windows-2022
-            platform: win-x86_64
-          - runner: ubuntu-22.04
-            platform: linux-x86_64
-          - runner: ubuntu-22.04-arm
-            platform: linux-aarch64
-          - runner: macos-15
-            platform: macos-arm64
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Run Rust workspace tests
-        run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
-      - name: Install Python compatibility dependencies
-        run: python -m pip install pytest -r requirements.txt
-      - name: Build native Python extension
-        run: cargo build --manifest-path rust/Cargo.toml --locked -p sg-python
-      - name: Run Python compatibility suite
-        run: python rust/bindings/sg-python/tests/run_upstream_pytest.py -q -p no:cacheprovider
 
   package:
-    needs: verify
+    needs: preflight
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -161,6 +106,9 @@ jobs:
 
   bundle:
     needs: package
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -246,8 +194,10 @@ jobs:
   publish-pypi:
     needs: package
     if: >-
-      (startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_PYPI == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_pypi)
+      (startsWith(github.ref, 'refs/tags/v') &&
+      vars.PUBLISH_PYPI == 'true') ||
+      (github.event_name == 'workflow_dispatch' &&
+      inputs.publish_release && inputs.publish_pypi)
     runs-on: ubuntu-22.04
     environment:
       name: pypi
